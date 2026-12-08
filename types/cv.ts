@@ -1,0 +1,12 @@
+export type Experience = { id: string; title: string; company: string; employmentType: string; location: string; start: string; end: string; current: boolean; description: string };
+export type Education = { id: string; degree: string; institution: string; location: string; start: string; end: string; grade: string; description: string };
+export type Project = { id: string; name: string; type: string; role: string; dates: string; description: string; technologies: string; url: string };
+export type Certification = { id: string; name: string; issuer: string; date: string; url: string };
+export type SkillGroup = { id: string; name: string; skills: string };
+export type CvSection = 'summary' | 'experience' | 'education' | 'skills' | 'projects' | 'certifications' | 'additional';
+export type CVData = {
+  personal: { name: string; title: string; email: string; phone: string; location: string; linkedin: string; github: string; portfolio: string; website: string };
+  summary: string; experience: Experience[]; education: Education[]; projects: Project[]; certifications: Certification[]; skills: SkillGroup[];
+  additional: { leadership: string; publications: string; awards: string; languages: string; references: string };
+  sectionOrder: CvSection[]; hiddenSections: CvSection[];
+};
