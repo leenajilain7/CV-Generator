@@ -16,6 +16,7 @@ Open [http://localhost:3000](http://localhost:3000). CV data saves automatically
 ```bash
 npm run lint
 npm run typecheck
+npm test
 npm run build
 ```
 

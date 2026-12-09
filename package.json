@@ -2,7 +2,7 @@
   "name": "cv-generator",
   "version": "1.0.0",
   "private": true,
-  "scripts": { "dev": "next dev", "build": "next build", "start": "next start", "lint": "eslint .", "typecheck": "tsc --noEmit" },
+  "scripts": { "dev": "next dev", "build": "next build", "start": "next start", "lint": "eslint .", "typecheck": "tsc --noEmit", "test": "tsc --target es2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --outDir .test-build types/cv.ts lib/cv-actions.ts store/cv-store.ts && node --test tests/*.test.cjs" },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
     "lucide-react": "^0.468.0",
