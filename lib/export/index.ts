@@ -46,8 +46,9 @@ export function triggerBrowserDownload(
     anchor.click();
     document.body.removeChild(anchor);
   } finally {
+    // Allow 30s before revoking so mobile browser download confirmation sheets can read the blob
     window.setTimeout(() => {
       URL.revokeObjectURL(objectUrl);
-    }, 1500);
+    }, 30000);
   }
 }
