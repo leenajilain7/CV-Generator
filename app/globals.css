@@ -48,6 +48,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .resume-section{margin-bottom:var(--cv-section-spacing,11px)}
 .resume-section h2{font-size:11pt;font-weight:700;text-transform:uppercase;color:var(--cv-primary,#242333);border-bottom:1px solid var(--cv-accent,#7657D8);margin-bottom:var(--cv-heading-spacing,7px)}
 .resume-entry{margin-bottom:var(--cv-entry-spacing,8px);font-size:var(--cv-body-size,10pt);color:var(--cv-primary,#242333)}
+.resume-entry ul{list-style-type:disc;padding-left:16px;margin:4px 0 0}
+.resume-entry li{margin-bottom:2px;padding-left:1px}
+.resume-entry li::marker{color:var(--cv-primary,#242333)}
 .resume-entry-top strong{font-size:var(--cv-body-size,10pt);font-weight:700;color:var(--cv-primary,#242333)}
 .resume-entry-top span{font-size:var(--cv-body-size,10pt);font-weight:600;color:var(--cv-primary,#242333)}
 .resume-meta{font-size:var(--cv-body-size,10pt);font-style:normal;font-weight:600;color:var(--cv-primary,#242333)}

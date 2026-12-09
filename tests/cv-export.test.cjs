@@ -423,3 +423,164 @@ test('all templates, empty CVs, and special characters export safely without mut
   assert.match(specialDocText, /Systems <Core>/);
   assert.doesNotMatch(specialDocXml, /\x07/);
 });
+
+
+function inflatePdfContentStreams(pdfBytes) {
+  const buf = Buffer.from(pdfBytes);
+  const latin1 = buf.toString('latin1');
+  const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  const streams = [];
+  let match;
+  while ((match = streamRegex.exec(latin1)) !== null) {
+    const rawSlice = Buffer.from(match[1], 'latin1');
+    try {
+      streams.push(zlib.inflateSync(rawSlice).toString('latin1'));
+    } catch {
+      streams.push(rawSlice.toString('latin1'));
+    }
+  }
+  return streams.join('\n');
+}
+
+test('PDF and DOCX enforce strict 2-size typography, 2-colour palette, bullet/paragraph modes, and leadership', async () => {
+  const richCv = {
+    ...sampleCV,
+    projects: [
+      {
+        id: 'proj-bullets',
+        name: 'TaskOrbit Mobile',
+        type: 'Personal Project',
+        organization: 'Independent Mobile Lab (fictional)',
+        role: 'Mobile Developer',
+        dates: '2025',
+        descriptionFormat: 'bullets',
+        bullets: [
+          'Built a native offline-first task manager using SwiftUI and local persistence.',
+          'Verified core scheduling workflows with 48 automated unit and UI tests.'
+        ],
+        description:
+          'Built a native offline-first task manager using SwiftUI and local persistence.\nVerified core scheduling workflows with 48 automated unit and UI tests.',
+        technologies: 'Swift, SwiftUI, XCTest',
+        url: 'github.com/maya-chen-dev/taskorbit'
+      },
+      {
+        id: 'proj-paragraph',
+        name: 'CareBridge Portal',
+        type: 'Full-Stack Project',
+        organization: 'Cedar Community Care (fictional)',
+        role: 'Full-Stack Developer',
+        dates: '2024',
+        descriptionFormat: 'paragraph',
+        bullets: [],
+        description:
+          'Designed and delivered a full-stack care coordination web application using React, Node.js, Express, and MongoDB with role-based JWT authentication and responsive dashboard workflows.',
+        technologies: 'React, Node.js, Express, MongoDB, JWT',
+        url: 'github.com/maya-chen-dev/carebridge'
+      }
+    ],
+    leadership: [
+      {
+        id: 'lead-1',
+        role: 'Treasurer',
+        organization: 'Campus Open Source Club (fictional)',
+        location: 'Corvallis, OR',
+        start: '2022-05',
+        end: '2023-06',
+        current: false,
+        description: 'Coordinated annual event budgets, sponsorships, and student workshops.'
+      }
+    ],
+    additional: {
+      leadership: '',
+      publications: '',
+      awards: 'Regional Civic Hackathon Finalist (2023)',
+      languages: 'English (Native), Mandarin (Conversational)',
+      references: 'Dr. Alex Rivera — Senior Lecturer, Oregon State University (fictional)'
+    }
+  };
+
+  const customStyle = {
+    ...DEFAULT_CV_CUSTOMIZATION,
+    template: 'modern',
+    fontFamily: 'Inter',
+    nameSize: 26,
+    headingSize: 11,
+    bodySize: 9.5,
+    primaryColor: '#1E293B',
+    accentColor: '#6D28D9'
+  };
+
+  const pdf = await generateCvPdf(richCv, customStyle, { includePageNumbers: true });
+  const pdfText = extractPdfText(pdf.bytes);
+
+  assert.match(pdfText, /LEADERSHIP & EXTRACURRICULAR ACTIVITIES/);
+  assert.match(pdfText, /Treasurer - Campus Open Source Club|Treasurer/);
+  assert.match(pdfText, /Independent Mobile Lab/);
+  assert.match(pdfText, /Cedar Community Care/);
+  assert.match(pdfText, /48 automated unit and UI tests/);
+  assert.match(pdfText, /Designed and delivered a full-stack care coordination/);
+
+  // Verify strict PDF font sizes: ONLY 26pt (name), 11pt (section headings), and 9.5pt (all content)
+  const rawContent = inflatePdfContentStreams(pdf.bytes);
+  const tfSizes = Array.from(
+    rawContent.matchAll(/\/[A-Za-z0-9._+-]+\s+([0-9.]+)\s+Tf/g)
+  ).map((m) => Number(m[1]));
+  assert.ok(tfSizes.length > 0, 'Expected Tf font-size operators in PDF stream');
+  const uniquePdfSizes = Array.from(new Set(tfSizes)).sort((a, b) => a - b);
+  assert.deepEqual(
+    uniquePdfSizes,
+    [9.5, 11, 26],
+    `Expected strictly [9.5, 11, 26] pt font sizes in PDF, got ${JSON.stringify(uniquePdfSizes)}`
+  );
+
+  // Verify DOCX strict font sizes (19, 22, 52 half-points), 2 colours, and bullet vs paragraph structure
+  const docx = await generateCvDocx(richCv, customStyle, { includePageNumbers: true });
+  const entries = unzipEntries(docx.bytes);
+  const docXml = entries.get('word/document.xml');
+  const plainDocx = extractDocxPlainText(docXml);
+
+  assert.match(plainDocx, /LEADERSHIP & EXTRACURRICULAR ACTIVITIES/);
+  assert.match(plainDocx, /Independent Mobile Lab/);
+  assert.match(plainDocx, /48 automated unit and UI tests/);
+  assert.match(plainDocx, /Designed and delivered a full-stack care coordination/);
+
+  const docxSizes = Array.from(docXml.matchAll(/<w:sz w:val="(\d+)"\/>/g)).map((m) =>
+    Number(m[1])
+  );
+  const uniqueDocxSizes = Array.from(new Set(docxSizes)).sort((a, b) => a - b);
+  assert.deepEqual(
+    uniqueDocxSizes,
+    [19, 22, 52],
+    `Expected strictly [19, 22, 52] half-pt sizes in DOCX, got ${JSON.stringify(uniqueDocxSizes)}`
+  );
+
+  const docxColors = Array.from(
+    new Set(Array.from(docXml.matchAll(/w:color="([0-9A-Fa-f]{6})"/g)).map((m) => m[1].toUpperCase()))
+  ).sort();
+  const docxRunColors = Array.from(
+    new Set(
+      Array.from(docXml.matchAll(/<w:color w:val="([0-9A-Fa-f]{6})"\/>/g)).map((m) =>
+        m[1].toUpperCase()
+      )
+    )
+  ).sort();
+  for (const hex of [...docxColors, ...docxRunColors]) {
+    assert.ok(
+      hex === '1E293B' || hex === '6D28D9',
+      `Expected only Primary (1E293B) or Accent (6D28D9) colour in DOCX, found ${hex}`
+    );
+  }
+
+  // Paragraph-mode project text must NOT sit inside a <w:numPr> bulleted paragraph
+  const paragraphMatches = Array.from(docXml.matchAll(/<w:p\b[\s\S]*?<\/w:p>/g)).map(
+    (m) => m[0]
+  );
+  const bulletProjectPara = paragraphMatches.find((p) =>
+    p.includes('48 automated unit and UI tests')
+  );
+  const proseProjectPara = paragraphMatches.find((p) =>
+    p.includes('Designed and delivered a full-stack care coordination')
+  );
+  assert.ok(bulletProjectPara && bulletProjectPara.includes('<w:numPr>'));
+  assert.ok(proseProjectPara && !proseProjectPara.includes('<w:numPr>'));
+});
