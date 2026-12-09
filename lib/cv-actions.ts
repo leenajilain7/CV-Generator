@@ -1,4 +1,4 @@
-import type { CVData, CvSection } from '../types/cv';
+import type { CVData, CvSection, DescriptionFormat } from '../types/cv';
 
 export type EntryCollection =
   | 'experience'
@@ -7,6 +7,8 @@ export type EntryCollection =
   | 'certifications'
   | 'skills'
   | 'leadership';
+
+export type DescribableCollection = 'experience' | 'projects';
 
 type Entry<K extends EntryCollection> = CVData[K][number];
 
@@ -20,6 +22,197 @@ export const DEFAULT_SECTION_ORDER: CvSection[] = [
   'leadership',
   'additional'
 ];
+
+export function stripLeadingBulletMarker(text: string): string {
+  return text.replace(/^\s*(?:[•●▪◦‣⁃*]|-(?=\s))\s*/, '');
+}
+
+export function deriveEditableBullets(
+  bullets: string[] | undefined,
+  fallbackDescription: string
+): string[] {
+  if (Array.isArray(bullets) && bullets.length > 0) {
+    return bullets.map((item) => stripLeadingBulletMarker(item));
+  }
+  const fromDesc = fallbackDescription
+    .split(/\r?\n+/)
+    .map((line) => stripLeadingBulletMarker(line).trim())
+    .filter(Boolean);
+  return fromDesc.length > 0 ? fromDesc : [''];
+}
+
+export function syncDescriptionFromBullets(bullets: string[]): string {
+  return bullets
+    .map((item) => stripLeadingBulletMarker(item).replace(/\r?\n+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function setEntryDescriptionFormat<K extends DescribableCollection>(
+  cv: CVData,
+  key: K,
+  id: string,
+  format: DescriptionFormat
+): CVData {
+  const updated = cv[key].map((entry) => {
+    if (entry.id !== id) return entry;
+    if (format === 'bullets') {
+      const nextBullets = deriveEditableBullets(entry.bullets, entry.description);
+      return {
+        ...entry,
+        descriptionFormat: 'bullets',
+        bullets: nextBullets,
+        description: syncDescriptionFromBullets(nextBullets)
+      } as Entry<K>;
+    }
+    const cleanParagraph = (
+      entry.description.trim()
+        ? entry.description
+            .split(/\r?\n+/)
+            .map((line) => stripLeadingBulletMarker(line).trim())
+            .filter(Boolean)
+            .join('\n')
+        : Array.isArray(entry.bullets)
+          ? entry.bullets
+              .map((line) => stripLeadingBulletMarker(line).trim())
+              .filter(Boolean)
+              .join(' ')
+          : ''
+    );
+    return {
+      ...entry,
+      descriptionFormat: 'paragraph',
+      description: cleanParagraph
+    } as Entry<K>;
+  });
+  return { ...cv, [key]: updated };
+}
+
+export function setEntryParagraphText<K extends DescribableCollection>(
+  cv: CVData,
+  key: K,
+  id: string,
+  paragraphText: string
+): CVData {
+  const sanitized = paragraphText
+    .split(/\r?\n/)
+    .map((line) => stripLeadingBulletMarker(line))
+    .join('\n');
+  const derivedBullets = sanitized
+    .split(/\r?\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const updated = cv[key].map((entry) =>
+    entry.id === id
+      ? ({
+          ...entry,
+          descriptionFormat: 'paragraph',
+          description: sanitized,
+          bullets: derivedBullets.length > 0 ? derivedBullets : entry.bullets
+        } as Entry<K>)
+      : entry
+  );
+  return { ...cv, [key]: updated };
+}
+
+export function addBulletItem<K extends DescribableCollection>(
+  cv: CVData,
+  key: K,
+  id: string,
+  initialText = ''
+): CVData {
+  const updated = cv[key].map((entry) => {
+    if (entry.id !== id) return entry;
+    const current = deriveEditableBullets(entry.bullets, entry.description);
+    const nextBullets = [...current, stripLeadingBulletMarker(initialText)];
+    return {
+      ...entry,
+      descriptionFormat: 'bullets',
+      bullets: nextBullets,
+      description: syncDescriptionFromBullets(nextBullets)
+    } as Entry<K>;
+  });
+  return { ...cv, [key]: updated };
+}
+
+export function updateBulletItem<K extends DescribableCollection>(
+  cv: CVData,
+  key: K,
+  id: string,
+  bulletIndex: number,
+  text: string
+): CVData {
+  const updated = cv[key].map((entry) => {
+    if (entry.id !== id) return entry;
+    const current = deriveEditableBullets(entry.bullets, entry.description);
+    if (bulletIndex < 0 || bulletIndex >= current.length) return entry;
+    const nextBullets = current.map((item, idx) =>
+      idx === bulletIndex ? stripLeadingBulletMarker(text) : item
+    );
+    return {
+      ...entry,
+      descriptionFormat: 'bullets',
+      bullets: nextBullets,
+      description: syncDescriptionFromBullets(nextBullets)
+    } as Entry<K>;
+  });
+  return { ...cv, [key]: updated };
+}
+
+export function removeBulletItem<K extends DescribableCollection>(
+  cv: CVData,
+  key: K,
+  id: string,
+  bulletIndex: number
+): CVData {
+  const updated = cv[key].map((entry) => {
+    if (entry.id !== id) return entry;
+    const current = deriveEditableBullets(entry.bullets, entry.description);
+    if (bulletIndex < 0 || bulletIndex >= current.length) return entry;
+    const filtered = current.filter((_, idx) => idx !== bulletIndex);
+    const nextBullets = filtered.length > 0 ? filtered : [''];
+    return {
+      ...entry,
+      descriptionFormat: 'bullets',
+      bullets: nextBullets,
+      description: syncDescriptionFromBullets(nextBullets)
+    } as Entry<K>;
+  });
+  return { ...cv, [key]: updated };
+}
+
+export function moveBulletItem<K extends DescribableCollection>(
+  cv: CVData,
+  key: K,
+  id: string,
+  bulletIndex: number,
+  direction: -1 | 1
+): CVData {
+  const updated = cv[key].map((entry) => {
+    if (entry.id !== id) return entry;
+    const current = [...deriveEditableBullets(entry.bullets, entry.description)];
+    const targetIndex = bulletIndex + direction;
+    if (
+      bulletIndex < 0 ||
+      bulletIndex >= current.length ||
+      targetIndex < 0 ||
+      targetIndex >= current.length
+    ) {
+      return entry;
+    }
+    [current[bulletIndex], current[targetIndex]] = [
+      current[targetIndex],
+      current[bulletIndex]
+    ];
+    return {
+      ...entry,
+      descriptionFormat: 'bullets',
+      bullets: current,
+      description: syncDescriptionFromBullets(current)
+    } as Entry<K>;
+  });
+  return { ...cv, [key]: updated };
+}
 
 export function normalizeSectionOrder(order?: readonly string[]): CvSection[] {
   const validSet = new Set<CvSection>(DEFAULT_SECTION_ORDER);

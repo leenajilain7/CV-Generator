@@ -284,3 +284,30 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   .date-pair-stack{grid-template-columns:1fr}
   .repeatable-entry-body{padding:13px 11px 14px}
 }
+
+
+/* Phase 3: Bullet-list and normal paragraph description editor. */
+.description-editor-block{display:flex;flex-direction:column;gap:10px;padding-top:4px;border-top:1px solid #f1eff8}
+.description-editor-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.description-label-group{display:flex;flex-direction:column;gap:3px;min-width:180px;flex:1}
+.format-segmented-control{display:inline-flex;background:#f3f1fa;padding:3px;border-radius:8px;border:1px solid #e4e0f2;flex-shrink:0}
+.format-segment-btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:0;border-radius:6px;background:transparent;color:#65607b;font-size:11.5px;font-weight:600;transition:background .15s,color .15s,box-shadow .15s}
+.format-segment-btn:hover{color:#4834ab}
+.format-segment-btn.active{background:#fff;color:#543dc0;box-shadow:0 1px 3px #1e164018}
+
+.bullet-items-list{display:flex;flex-direction:column;gap:9px}
+.bullet-item-row{display:flex;align-items:flex-start;gap:8px;padding:8px 9px;border:1px solid #e4e1ef;border-radius:9px;background:#fcfbfe;transition:border-color .15s,background .15s}
+.bullet-item-row:focus-within{border-color:#7657D8;background:#fff;box-shadow:0 0 0 3px #eeeafd}
+.bullet-marker-badge{width:20px;height:26px;display:grid;place-items:center;color:#7657D8;font-size:16px;font-weight:700;flex-shrink:0;margin-top:3px}
+.bullet-item-row textarea{flex:1;min-width:0;border:0;background:transparent;padding:4px 2px;font-size:13px;line-height:1.52;color:#242333;resize:vertical;min-height:48px;outline:none}
+.bullet-item-row textarea::placeholder{color:#a19db1}
+.bullet-item-row textarea:focus-visible{outline:none}
+.bullet-item-actions{display:flex;flex-direction:column;gap:2px;flex-shrink:0}
+.bullet-action-btn{width:25px;height:24px;border:0;border-radius:5px;background:transparent;color:#87839b;display:grid;place-items:center}
+.bullet-action-btn:hover:not(:disabled){background:#ebe6fb;color:#563ec0}
+.bullet-action-btn.danger:hover:not(:disabled){background:#fdecef;color:#c53b4b}
+.bullet-action-btn:disabled{opacity:.26;cursor:default}
+
+.add-bullet-btn{align-self:flex-start;height:34px;padding:0 13px;border:1px dashed #c4bbe8;border-radius:8px;background:#faf8ff;color:#5841c2;font-size:12px;font-weight:650;display:inline-flex;align-items:center;gap:6px;transition:background .15s,border-color .15s}
+.add-bullet-btn:hover{background:#f0ebfe;border-color:#9e8ee0}
+.paragraph-mode-field textarea{min-height:126px}

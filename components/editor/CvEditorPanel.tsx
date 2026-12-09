@@ -5,14 +5,22 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  addBulletItem,
   addEntry as addCvEntry,
+  moveBulletItem,
   moveEntry as moveCvEntry,
   normalizeSectionOrder,
+  removeBulletItem,
   removeEntry as removeCvEntry,
+  setEntryDescriptionFormat,
+  setEntryParagraphText,
+  updateBulletItem,
   updateEntry as updateCvEntry,
+  type DescribableCollection,
   type EntryCollection
 } from '@/lib/cv-actions';
-import type { CVData, CvSection } from '@/types/cv';
+import { DescriptionEditor } from '@/components/editor/DescriptionEditor';
+import type { CVData, CvSection, DescriptionFormat } from '@/types/cv';
 import {
   ArrowDown,
   ArrowRight,
@@ -270,6 +278,52 @@ export function CvEditorPanel({
     direction: -1 | 1
   ) => {
     onUpdateField(key, moveCvEntry(cv, key, id, direction)[key]);
+  };
+
+  const changeEntryFormat = <K extends DescribableCollection>(
+    key: K,
+    id: string,
+    format: DescriptionFormat
+  ) => {
+    onUpdateField(key, setEntryDescriptionFormat(cv, key, id, format)[key]);
+  };
+
+  const changeEntryParagraph = <K extends DescribableCollection>(
+    key: K,
+    id: string,
+    text: string
+  ) => {
+    onUpdateField(key, setEntryParagraphText(cv, key, id, text)[key]);
+  };
+
+  const addBullet = <K extends DescribableCollection>(key: K, id: string) => {
+    onUpdateField(key, addBulletItem(cv, key, id)[key]);
+  };
+
+  const editBullet = <K extends DescribableCollection>(
+    key: K,
+    id: string,
+    bulletIndex: number,
+    text: string
+  ) => {
+    onUpdateField(key, updateBulletItem(cv, key, id, bulletIndex, text)[key]);
+  };
+
+  const deleteBullet = <K extends DescribableCollection>(
+    key: K,
+    id: string,
+    bulletIndex: number
+  ) => {
+    onUpdateField(key, removeBulletItem(cv, key, id, bulletIndex)[key]);
+  };
+
+  const reorderBullet = <K extends DescribableCollection>(
+    key: K,
+    id: string,
+    bulletIndex: number,
+    direction: -1 | 1
+  ) => {
+    onUpdateField(key, moveBulletItem(cv, key, id, bulletIndex, direction)[key]);
   };
 
   const completenessChecks = [
@@ -795,15 +849,29 @@ export function CvEditorPanel({
                                 />
                                 <span>I currently work in this role</span>
                               </label>
-                              <TextAreaField
+                              <DescriptionEditor
                                 label="Responsibilities and achievements"
-                                hint="Enter one responsibility or achievement per line"
-                                rows={5}
-                                value={item.description}
-                                onChange={(v) =>
-                                  updateEntry('experience', item.id, 'description', v)
+                                format={item.descriptionFormat ?? 'bullets'}
+                                bullets={item.bullets}
+                                description={item.description}
+                                bulletPlaceholder="Describe features delivered, APIs integrated, workflows improved, or team collaboration…"
+                                paragraphPlaceholder="Summarise your role, responsibilities, and engineering contributions as a clear paragraph…"
+                                onFormatChange={(fmt) =>
+                                  changeEntryFormat('experience', item.id, fmt)
                                 }
-                                placeholder="Describe features delivered, APIs integrated, workflows improved, and team collaboration."
+                                onAddBullet={() => addBullet('experience', item.id)}
+                                onUpdateBullet={(bIdx, text) =>
+                                  editBullet('experience', item.id, bIdx, text)
+                                }
+                                onRemoveBullet={(bIdx) =>
+                                  deleteBullet('experience', item.id, bIdx)
+                                }
+                                onMoveBullet={(bIdx, dir) =>
+                                  reorderBullet('experience', item.id, bIdx, dir)
+                                }
+                                onParagraphChange={(text) =>
+                                  changeEntryParagraph('experience', item.id, text)
+                                }
                               />
                             </div>
                           </EntryCard>
@@ -1127,14 +1195,37 @@ export function CvEditorPanel({
                                 }
                                 placeholder="e.g. React, TypeScript, Node.js, PostgreSQL"
                               />
-                              <TextAreaField
-                                label="Description content"
-                                rows={5}
-                                value={item.description}
-                                onChange={(v) =>
-                                  updateEntry('projects', item.id, 'description', v)
+                              <DescriptionEditor
+                                label="Project description"
+                                format={
+                                  item.descriptionFormat ??
+                                  ((Array.isArray(item.bullets) &&
+                                    item.bullets.filter((b) => b.trim()).length > 1) ||
+                                  item.description.split(/\r?\n+/).filter(Boolean)
+                                    .length > 1
+                                    ? 'bullets'
+                                    : 'paragraph')
                                 }
-                                placeholder="Describe the project objective, features you built, and verification or testing outcomes."
+                                bullets={item.bullets}
+                                description={item.description}
+                                bulletPlaceholder="Describe a feature implemented, architectural decision, or testing outcome…"
+                                paragraphPlaceholder="Describe the project objective, your role, and what you implemented in normal paragraph prose…"
+                                onFormatChange={(fmt) =>
+                                  changeEntryFormat('projects', item.id, fmt)
+                                }
+                                onAddBullet={() => addBullet('projects', item.id)}
+                                onUpdateBullet={(bIdx, text) =>
+                                  editBullet('projects', item.id, bIdx, text)
+                                }
+                                onRemoveBullet={(bIdx) =>
+                                  deleteBullet('projects', item.id, bIdx)
+                                }
+                                onMoveBullet={(bIdx, dir) =>
+                                  reorderBullet('projects', item.id, bIdx, dir)
+                                }
+                                onParagraphChange={(text) =>
+                                  changeEntryParagraph('projects', item.id, text)
+                                }
                               />
                             </div>
                           </EntryCard>

@@ -1,7 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { sampleCV } = require('../.test-build/store/cv-store.js');
-const { addEntry, moveEntry, moveSection, removeEntry, toggleSection, updateEntry, visibleSections } = require('../.test-build/lib/cv-actions.js');
+const {
+  addBulletItem,
+  addEntry,
+  moveBulletItem,
+  moveEntry,
+  moveSection,
+  removeBulletItem,
+  removeEntry,
+  setEntryDescriptionFormat,
+  setEntryParagraphText,
+  toggleSection,
+  updateBulletItem,
+  updateEntry,
+  visibleSections
+} = require('../.test-build/lib/cv-actions.js');
 const { DEFAULT_CV_CUSTOMIZATION, mergePersistedCustomization } = require('../.test-build/lib/cv-customization.js');
 const { mergePersistedState } = require('../.test-build/lib/cv-persistence.js');
 const { paginateBlocks } = require('../.test-build/lib/pagination.js');
@@ -125,4 +139,39 @@ test('pagination makes no extra pages for short content and splits long content 
   assert.deepEqual(paginateBlocks([], 100, 100), [[]]);
   assert.deepEqual(paginateBlocks([20, 25, 60, 30], 50, 100), [[0, 1], [2, 3]]);
   assert.deepEqual(paginateBlocks([90, 20, 95], 100, 100), [[0], [1], [2]]);
+});
+
+
+test('project and experience descriptions support independent bullet lists and clean paragraphs', () => {
+  let cv = setEntryDescriptionFormat(sampleCV, 'projects', 'p1', 'bullets');
+  cv = addBulletItem(cv, 'projects', 'p1', '• Added offline local caching and 32 automated tests.');
+  assert.equal(cv.projects[0].descriptionFormat, 'bullets');
+  assert.equal(cv.projects[0].bullets.length, 3);
+  assert.equal(
+    cv.projects[0].bullets[2],
+    'Added offline local caching and 32 automated tests.',
+    'leading bullet marker should be stripped on storage'
+  );
+
+  // Second project retains paragraph format independently
+  assert.equal(cv.projects[1].descriptionFormat, 'paragraph');
+
+  // Reorder, edit, and remove bullets
+  cv = moveBulletItem(cv, 'projects', 'p1', 2, -1);
+  assert.match(cv.projects[0].bullets[1], /offline local caching/);
+  cv = updateBulletItem(cv, 'projects', 'p1', 1, 'Implemented offline caching and 46 unit/UI tests.');
+  assert.equal(cv.projects[0].bullets[1], 'Implemented offline caching and 46 unit/UI tests.');
+  cv = removeBulletItem(cv, 'projects', 'p1', 0);
+  assert.equal(cv.projects[0].bullets.length, 2);
+
+  // Switch a project to paragraph mode and ensure bullet characters are stripped
+  cv = setEntryDescriptionFormat(cv, 'projects', 'p2', 'paragraph');
+  cv = setEntryParagraphText(
+    cv,
+    'projects',
+    'p2',
+    '• Full-stack community directory built with Express and PostgreSQL.\n- Includes accessible search and neighborhood filters.'
+  );
+  assert.equal(cv.projects[1].descriptionFormat, 'paragraph');
+  assert.doesNotMatch(cv.projects[1].description, /^[•-]/m);
 });
