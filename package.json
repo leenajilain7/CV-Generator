@@ -2,11 +2,20 @@
   "name": "cv-generator",
   "version": "1.0.0",
   "private": true,
-  "scripts": { "dev": "next dev", "build": "next build", "start": "next start", "lint": "eslint .", "typecheck": "tsc --noEmit", "test": "tsc --target es2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --outDir .test-build types/cv.ts lib/cv-actions.ts lib/cv-customization.ts lib/cv-persistence.ts lib/pagination.ts store/cv-store.ts && node --test tests/*.test.cjs" },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc --target es2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --outDir .test-build types/cv.ts lib/cv-actions.ts lib/cv-customization.ts lib/cv-persistence.ts lib/pagination.ts lib/export/index.ts store/cv-store.ts && node --test tests/*.test.cjs"
+  },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
+    "docx": "^9.16.2",
     "lucide-react": "^0.468.0",
     "next": "^14.2.21",
+    "pdf-lib": "^1.17.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-hook-form": "^7.54.2",
