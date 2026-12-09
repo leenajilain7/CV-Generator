@@ -12,6 +12,7 @@ export type CvCustomization = {
   nameSize: number;
   headingSize: number;
   bodySize: number;
+  primaryColor: string;
   accentColor: string;
   pageMargin: number;
   sectionSpacing: number;

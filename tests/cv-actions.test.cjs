@@ -55,24 +55,27 @@ test('template changes preserve CV data and custom styles can reset independentl
   store.getState().setTemplate('modern');
   assert.equal(store.getState().customization.template, 'modern');
   assert.equal(store.getState().cv, sampleCV);
-  store.getState().setCustomization({ fontFamily: 'Roboto', nameSize: 30, headingSize: 14, bodySize: 11, accentColor: '#147d80', pageMargin: 22, sectionSpacing: 18, lineSpacing: 1.6 });
+  store.getState().setCustomization({ fontFamily: 'Roboto', nameSize: 28, headingSize: 11, bodySize: 9.5, primaryColor: '#1E293B', accentColor: '#147d80', pageMargin: 22, sectionSpacing: 18, lineSpacing: 1.6 });
   assert.equal(store.getState().customization.fontFamily, 'Roboto');
-  assert.equal(store.getState().customization.accentColor, '#147d80');
+  assert.equal(store.getState().customization.primaryColor, '#1E293B');
+  assert.equal(store.getState().customization.accentColor, '#147D80');
   assert.equal(store.getState().customization.pageMargin, 22);
   store.getState().resetCustomization();
   assert.deepEqual(store.getState().customization, DEFAULT_CV_CUSTOMIZATION);
   assert.equal(store.getState().cv, sampleCV);
 });
 
-test('custom values are kept inside readable ranges', () => {
-  const settings = mergePersistedCustomization({ template: 'compact', fontFamily: 'Georgia', nameSize: 100, bodySize: 3, pageMargin: 0, lineSpacing: 2.5, accentColor: 'url(fake)' });
+test('custom values are kept inside strict 2-size typography and 2-colour ranges', () => {
+  const settings = mergePersistedCustomization({ template: 'compact', fontFamily: 'Georgia', nameSize: 100, headingSize: 18, bodySize: 14, pageMargin: 0, lineSpacing: 2.5, primaryColor: 'invalid', accentColor: 'url(fake)' });
   assert.equal(settings.template, 'compact');
   assert.equal(settings.fontFamily, 'Georgia');
-  assert.equal(settings.nameSize, 34);
-  assert.equal(settings.bodySize, 9);
+  assert.equal(settings.nameSize, 28);
+  assert.equal(settings.headingSize, 11);
+  assert.equal(settings.bodySize, 10);
   assert.equal(settings.pageMargin, 12);
   assert.equal(settings.lineSpacing, 1.7);
-  assert.equal(settings.accentColor, DEFAULT_CV_CUSTOMIZATION.accentColor);
+  assert.equal(settings.primaryColor, '#242333');
+  assert.equal(settings.accentColor, '#7657D8');
 });
 
 test('old localStorage data keeps its CV and receives default customisation', () => {

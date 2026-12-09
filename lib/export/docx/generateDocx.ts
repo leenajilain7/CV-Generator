@@ -69,7 +69,7 @@ function buildHeaderParagraphs(
           font: styles.fontFamily,
           size: styles.nameHalfPt,
           bold: true,
-          color: styles.colors.accentHex
+          color: styles.colors.primaryHex
         })
       ]
     })
@@ -90,7 +90,7 @@ function buildHeaderParagraphs(
             font: styles.fontFamily,
             size: styles.titleHalfPt,
             bold: true,
-            color: styles.colors.inkHex
+            color: styles.colors.primaryHex
           })
         ]
       })
@@ -108,7 +108,7 @@ function buildHeaderParagraphs(
             text: ' · ',
             font: styles.fontFamily,
             size: styles.contactHalfPt,
-            color: styles.colors.subtleHex
+            color: styles.colors.accentHex
           })
         );
       }
@@ -121,7 +121,7 @@ function buildHeaderParagraphs(
                 text: label,
                 font: styles.fontFamily,
                 size: styles.contactHalfPt,
-                color: styles.colors.inkHex
+                color: styles.colors.primaryHex
               })
             ]
           })
@@ -132,7 +132,7 @@ function buildHeaderParagraphs(
             text: label,
             font: styles.fontFamily,
             size: styles.contactHalfPt,
-            color: styles.colors.inkHex
+            color: styles.colors.primaryHex
           })
         );
       }
@@ -170,7 +170,7 @@ function buildEntryHeaderParagraph(
         font: styles.fontFamily,
         size: styles.bodyHalfPt,
         bold: true,
-        color: styles.colors.inkHex
+        color: styles.colors.primaryHex
       })
     );
   }
@@ -180,7 +180,7 @@ function buildEntryHeaderParagraph(
         text: `${heading ? '\t' : ''}${cleanXml(dateText)}`,
         font: styles.fontFamily,
         size: styles.metaHalfPt,
-        color: styles.colors.inkHex
+        color: styles.colors.primaryHex
       })
     );
   }
@@ -233,7 +233,7 @@ function buildSectionParagraphs(
             font: styles.fontFamily,
             size: styles.headingHalfPt,
             bold: true,
-            color: styles.colors.accentHex
+            color: styles.colors.primaryHex
           })
         ]
       })
@@ -254,7 +254,7 @@ function buildSectionParagraphs(
                 text: cleanXml(text),
                 font: styles.fontFamily,
                 size: styles.bodyHalfPt,
-                color: styles.colors.inkHex
+                color: styles.colors.primaryHex
               })
             ]
           })
@@ -292,7 +292,7 @@ function buildSectionParagraphs(
                   font: styles.fontFamily,
                   size: styles.metaHalfPt,
                   italics: true,
-                  color: styles.colors.mutedHex
+                  color: styles.colors.primaryHex
                 })
               ]
             })
@@ -314,7 +314,7 @@ function buildSectionParagraphs(
                   text: cleanXml(bullet),
                   font: styles.fontFamily,
                   size: styles.bodyHalfPt,
-                  color: styles.colors.inkHex
+                  color: styles.colors.primaryHex
                 })
               ]
             })
@@ -353,7 +353,7 @@ function buildSectionParagraphs(
                   font: styles.fontFamily,
                   size: styles.metaHalfPt,
                   italics: true,
-                  color: styles.colors.mutedHex
+                  color: styles.colors.primaryHex
                 })
               ]
             })
@@ -374,7 +374,7 @@ function buildSectionParagraphs(
                   text: cleanXml(line),
                   font: styles.fontFamily,
                   size: styles.bodyHalfPt,
-                  color: styles.colors.inkHex
+                  color: styles.colors.primaryHex
                 })
               ]
             })
@@ -397,13 +397,13 @@ function buildSectionParagraphs(
                 font: styles.fontFamily,
                 size: styles.bodyHalfPt,
                 bold: true,
-                color: styles.colors.inkHex
+                color: styles.colors.primaryHex
               }),
               new TextRun({
                 text: cleanXml(item.skills),
                 font: styles.fontFamily,
                 size: styles.bodyHalfPt,
-                color: styles.colors.inkHex
+                color: styles.colors.primaryHex
               })
             ]
           })
@@ -445,7 +445,7 @@ function buildSectionParagraphs(
                   font: styles.fontFamily,
                   size: styles.metaHalfPt,
                   italics: true,
-                  color: styles.colors.mutedHex
+                  color: styles.colors.primaryHex
                 })
               ]
             })
@@ -470,8 +470,8 @@ function buildSectionParagraphs(
                       text: cleanXml(item.link.label),
                       font: styles.fontFamily,
                       size: styles.metaHalfPt,
-                      color: styles.colors.inkHex,
-                      underline: { type: UnderlineType.SINGLE }
+                      color: styles.colors.primaryHex,
+                      underline: { type: UnderlineType.SINGLE, color: styles.colors.accentHex }
                     })
                   ]
                 })
@@ -500,7 +500,7 @@ function buildSectionParagraphs(
                   text: cleanXml(bullet),
                   font: styles.fontFamily,
                   size: styles.bodyHalfPt,
-                  color: styles.colors.inkHex
+                  color: styles.colors.primaryHex
                 })
               ]
             })
@@ -521,7 +521,7 @@ function buildSectionParagraphs(
                   font: styles.fontFamily,
                   size: styles.metaHalfPt,
                   italics: true,
-                  color: styles.colors.mutedHex
+                  color: styles.colors.primaryHex
                 })
               ]
             })
@@ -560,8 +560,8 @@ function buildSectionParagraphs(
                       text: cleanXml(item.link.label),
                       font: styles.fontFamily,
                       size: styles.metaHalfPt,
-                      color: styles.colors.inkHex,
-                      underline: { type: UnderlineType.SINGLE }
+                      color: styles.colors.primaryHex,
+                      underline: { type: UnderlineType.SINGLE, color: styles.colors.accentHex }
                     })
                   ]
                 })
@@ -586,13 +586,13 @@ function buildSectionParagraphs(
                 font: styles.fontFamily,
                 size: styles.bodyHalfPt,
                 bold: true,
-                color: styles.colors.inkHex
+                color: styles.colors.primaryHex
               }),
               new TextRun({
                 text: cleanXml(item.value),
                 font: styles.fontFamily,
                 size: styles.bodyHalfPt,
-                color: styles.colors.inkHex
+                color: styles.colors.primaryHex
               })
             ]
           })
@@ -628,7 +628,7 @@ export async function generateCvDocx(
                   children: ['Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES],
                   font: styles.fontFamily,
                   size: styles.footerHalfPt,
-                  color: styles.colors.subtleHex
+                  color: styles.colors.primaryHex
                 })
               ]
             })
@@ -647,7 +647,7 @@ export async function generateCvDocx(
           run: {
             font: styles.fontFamily,
             size: styles.bodyHalfPt,
-            color: styles.colors.inkHex
+            color: styles.colors.primaryHex
           },
           paragraph: {
             spacing: {
@@ -660,7 +660,7 @@ export async function generateCvDocx(
             font: styles.fontFamily,
             size: styles.nameHalfPt,
             bold: true,
-            color: styles.colors.accentHex
+            color: styles.colors.primaryHex
           }
         },
         heading2: {
@@ -668,7 +668,7 @@ export async function generateCvDocx(
             font: styles.fontFamily,
             size: styles.headingHalfPt,
             bold: true,
-            color: styles.colors.accentHex
+            color: styles.colors.primaryHex
           }
         }
       }

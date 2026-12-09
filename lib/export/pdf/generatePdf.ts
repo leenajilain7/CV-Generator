@@ -385,7 +385,7 @@ function buildHeaderItems(
           y: baselineY,
           size: styles.nameSize,
           font: fonts.bold,
-          color: toRgb(styles.colors.accent)
+          color: toRgb(styles.colors.primary)
         });
       }
     });
@@ -417,7 +417,7 @@ function buildHeaderItems(
             y: baselineY,
             size: styles.titleSize,
             font: fonts.bold,
-            color: toRgb(styles.colors.ink)
+            color: toRgb(styles.colors.primary)
           });
         }
       });
@@ -501,7 +501,7 @@ function buildHeaderItems(
                 y: baselineY,
                 size: styles.contactSize,
                 font: fonts.regular,
-                color: toRgb(styles.colors.subtle)
+                color: toRgb(styles.colors.accent)
               });
               cursorX += sepWidth;
             }
@@ -510,7 +510,7 @@ function buildHeaderItems(
               y: baselineY,
               size: styles.contactSize,
               font: fonts.regular,
-              color: toRgb(styles.colors.ink)
+              color: toRgb(styles.colors.primary)
             });
             if (item.href) {
               addUriLinkAnnotation(
@@ -581,7 +581,7 @@ function buildSectionHeadingItems(
           y: baselineY,
           size: styles.headingSize,
           font: fonts.bold,
-          color: toRgb(styles.colors.accent)
+          color: toRgb(styles.colors.primary)
         });
         if (isLast) {
           const ruleY = baselineY - styles.sectionRulePadding - 1;
@@ -666,7 +666,7 @@ function buildEntryTopItems(
             y: baselineY,
             size: styles.bodySize,
             font: fonts.bold,
-            color: toRgb(styles.colors.ink)
+            color: toRgb(styles.colors.primary)
           });
         }
         if (index === 0 && safeDate && dateFitsInline) {
@@ -675,7 +675,7 @@ function buildEntryTopItems(
             y: baselineY,
             size: styles.metaSize,
             font: fonts.regular,
-            color: toRgb(styles.colors.ink)
+            color: toRgb(styles.colors.primary)
           });
         }
       }
@@ -688,7 +688,7 @@ function buildEntryTopItems(
         safeDate,
         fonts.regular,
         styles.metaSize,
-        styles.colors.muted,
+        styles.colors.primary,
         styles,
         fonts
       )
@@ -724,13 +724,13 @@ function buildLinkItems(
           y: baselineY,
           size: styles.metaSize,
           font: fonts.regular,
-          color: toRgb(styles.colors.ink)
+          color: toRgb(styles.colors.primary)
         });
         page.drawLine({
           start: { x: styles.margin, y: baselineY - 1.2 },
           end: { x: styles.margin + width, y: baselineY - 1.2 },
           thickness: 0.5,
-          color: toRgb(styles.colors.ink)
+          color: toRgb(styles.colors.accent)
         });
         addUriLinkAnnotation(
           pdfDoc,
@@ -780,7 +780,7 @@ function buildBulletListItems(
               y: baselineY,
               size: styles.bodySize,
               font: fonts.regular,
-              color: toRgb(styles.colors.ink)
+              color: toRgb(styles.colors.primary)
             });
           }
           page.drawText(line, {
@@ -788,7 +788,7 @@ function buildBulletListItems(
             y: baselineY,
             size: styles.bodySize,
             font: fonts.regular,
-            color: toRgb(styles.colors.ink)
+            color: toRgb(styles.colors.primary)
           });
         }
       });
@@ -842,7 +842,7 @@ function buildSectionBlocks(
             paragraph,
             fonts.regular,
             styles.bodySize,
-            styles.colors.ink,
+            styles.colors.primary,
             styles,
             fonts
           )
@@ -859,7 +859,7 @@ function buildSectionBlocks(
               item.meta,
               fonts.italic,
               styles.metaSize,
-              styles.colors.muted,
+              styles.colors.primary,
               styles,
               fonts
             )
@@ -879,7 +879,7 @@ function buildSectionBlocks(
               item.meta,
               fonts.italic,
               styles.metaSize,
-              styles.colors.muted,
+              styles.colors.primary,
               styles,
               fonts
             )
@@ -891,7 +891,7 @@ function buildSectionBlocks(
               line,
               fonts.regular,
               styles.bodySize,
-              styles.colors.ink,
+              styles.colors.primary,
               styles,
               fonts
             )
@@ -903,8 +903,8 @@ function buildSectionBlocks(
       section.items.forEach((item) => {
         const richItems = buildRichParagraphItems(
           [
-            { text: `${item.category}: `, font: fonts.bold, color: styles.colors.ink },
-            { text: item.skills, font: fonts.regular, color: styles.colors.ink }
+            { text: `${item.category}: `, font: fonts.bold, color: styles.colors.primary },
+            { text: item.skills, font: fonts.regular, color: styles.colors.primary }
           ],
           styles.bodySize,
           styles,
@@ -923,7 +923,7 @@ function buildSectionBlocks(
               item.meta,
               fonts.italic,
               styles.metaSize,
-              styles.colors.muted,
+              styles.colors.primary,
               styles,
               fonts
             )
@@ -940,7 +940,7 @@ function buildSectionBlocks(
               item.bullets[0],
               fonts.regular,
               styles.bodySize,
-              styles.colors.ink,
+              styles.colors.primary,
               styles,
               fonts
             )
@@ -954,7 +954,7 @@ function buildSectionBlocks(
               item.technologies,
               fonts.italic,
               styles.metaSize,
-              styles.colors.muted,
+              styles.colors.primary,
               styles,
               fonts
             )
@@ -978,8 +978,8 @@ function buildSectionBlocks(
       section.items.forEach((item) => {
         const richItems = buildRichParagraphItems(
           [
-            { text: `${item.label}: `, font: fonts.bold, color: styles.colors.ink },
-            { text: item.value, font: fonts.regular, color: styles.colors.ink }
+            { text: `${item.label}: `, font: fonts.bold, color: styles.colors.primary },
+            { text: item.value, font: fonts.regular, color: styles.colors.primary }
           ],
           styles.bodySize,
           styles,
@@ -1126,7 +1126,7 @@ export async function generateCvPdf(
         y: footerY,
         size: styles.footerSize,
         font: fonts.regular,
-        color: toRgb(styles.colors.subtle)
+        color: toRgb(styles.colors.primary)
       });
     });
   }
