@@ -4,13 +4,17 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useCVStore } from '@/store/cv-store';
-import { addEntry as addCvEntry, moveEntry as moveCvEntry, removeEntry as removeCvEntry, updateEntry as updateCvEntry } from '@/lib/cv-actions';
-import type { CVData, CvSection } from '@/types/cv';
-import { ArrowDown, ArrowUp, Award, BriefcaseBusiness, Check, ChevronDown, ChevronRight, CircleHelp, Code2, Eye, EyeOff, FileText, GraduationCap, PanelLeftClose, PanelLeftOpen, Plus, RotateCcw, Sparkles, UserRound, X } from 'lucide-react';
+import { addEntry as addCvEntry, moveEntry as moveCvEntry, removeEntry as removeCvEntry, updateEntry as updateCvEntry, visibleSections } from '@/lib/cv-actions';
+import { paginateBlocks } from '@/lib/pagination';
+import { CustomizationPanel } from '@/components/customization/CustomizationPanel';
+import { TemplateSelector } from '@/components/templates/TemplateSelector';
+import type { CVData, CvCustomization, CvFontFamily, CvSection, CvTemplateId } from '@/types/cv';
+import { ArrowDown, ArrowUp, Award, BriefcaseBusiness, Check, ChevronDown, ChevronRight, CircleHelp, Code2, Eye, EyeOff, FileText, GraduationCap, LayoutTemplate, PanelLeftClose, PanelLeftOpen, Plus, RotateCcw, SlidersHorizontal, Sparkles, UserRound, X } from 'lucide-react';
 
 const sections: { id: CvSection; title: string; icon: typeof UserRound }[] = [
   { id: 'summary', title: 'Professional summary', icon: FileText }, { id: 'experience', title: 'Work experience', icon: BriefcaseBusiness }, { id: 'education', title: 'Education', icon: GraduationCap }, { id: 'skills', title: 'Skills', icon: Code2 }, { id: 'projects', title: 'Projects', icon: Code2 }, { id: 'certifications', title: 'Certifications', icon: Award }, { id: 'additional', title: 'Additional sections', icon: Plus }
 ];
+const templateLabel: Record<CvTemplateId, string> = { classic: 'Classic Professional', modern: 'Modern Professional', compact: 'Compact Professional' };
 const profileSchema = z.object({ name: z.string().trim().min(1, 'Add your full name').max(100), title: z.string().max(100), email: z.string().trim().min(1, 'Add an email address').email('Enter a valid email address'), phone: z.string().max(40), location: z.string().max(100), linkedin: z.string().max(200), github: z.string().max(200), portfolio: z.string().max(200), website: z.string().max(200) });
 type Profile = z.infer<typeof profileSchema>;
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -19,7 +23,7 @@ function Input({ label, value, onChange, placeholder = '', type = 'text' }: { la
 function TextArea({ label, value, onChange, placeholder = '', rows = 4 }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; rows?: number }) { return <label className="field"><span>{label}</span><textarea rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} /></label>; }
 
 export default function Home() {
-  const { cv, update, reset, loadSample, toggleSection, moveSection } = useCVStore();
+  const { cv, customization, update, reset, loadSample, setCustomization, setTemplate, resetCustomization, toggleSection, moveSection } = useCVStore();
   const [active, setActive] = useState('personal');
   const [expanded, setExpanded] = useState<string | null>('personal');
   const [mode, setMode] = useState<'editor' | 'preview'>('editor');
@@ -28,6 +32,7 @@ export default function Home() {
   const [showInfo, setShowInfo] = useState(false);
   const [navOpen, setNavOpen] = useState(true);
   const [toast, setToast] = useState('');
+  const [openPanel, setOpenPanel] = useState<'templates' | 'customize' | null>(null);
   const { register, reset: resetProfile, getValues, formState: { errors } } = useForm<Profile>({ resolver: zodResolver(profileSchema), defaultValues: cv.personal, mode: 'onChange' });
   useEffect(() => { setReady(true); }, []);
   useEffect(() => { if (JSON.stringify(getValues()) !== JSON.stringify(cv.personal)) resetProfile(cv.personal); }, [cv.personal, getValues, resetProfile]);
@@ -51,7 +56,7 @@ export default function Home() {
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2400); };
   if (!ready) return <div className="loading">Preparing your workspace…</div>;
   return <main className="app-shell">
-    <header className="topbar"><a className="brand" href="#"><span className="brand-mark"><FileText size={19} /></span><span>clear<span className="brand-accent">cv</span></span></a><div className="top-middle"><span className="doc-name">Untitled resume</span><span className="save-status"><i className={saved ? 'green-dot' : 'pulse-dot'} />{saved ? 'Saved' : 'Saving…'}</span></div><div className="top-actions"><button className="top-button" onClick={() => setShowInfo(!showInfo)}><Sparkles size={15} /> ATS check <span className="soon">Soon</span></button><button className="top-button" disabled title="PDF export will be available in a later phase"><span className="export-icon">↓</span> Export <span className="soon">Soon</span></button><div className="avatar">A</div></div></header>
+    <header className="topbar"><a className="brand" href="#"><span className="brand-mark"><FileText size={19} /></span><span>clear<span className="brand-accent">cv</span></span></a><div className="top-middle"><span className="doc-name">Untitled resume</span><span className="save-status"><i className={saved ? 'green-dot' : 'pulse-dot'} />{saved ? 'Saved' : 'Saving…'}</span></div><div className="top-actions"><button className={`top-button ${openPanel === 'templates' ? 'top-active' : ''}`} onClick={() => setOpenPanel('templates')} aria-haspopup="dialog"><LayoutTemplate size={15} /> Templates</button><button className={`top-button ${openPanel === 'customize' ? 'top-active' : ''}`} onClick={() => setOpenPanel('customize')} aria-haspopup="dialog"><SlidersHorizontal size={15} /> Customize</button><button className="top-button" onClick={() => setShowInfo(!showInfo)}><Sparkles size={15} /> ATS check <span className="soon">Soon</span></button><button className="top-button" disabled title="PDF export will be available in a later phase"><span className="export-icon">↓</span> Export <span className="soon">Soon</span></button></div></header>
     <div className="subbar"><div><span className="crumb-muted">My resumes</span><ChevronRight size={14} /><span>Untitled resume</span></div><div className="sub-actions"><button onClick={clearCV}><RotateCcw size={14} /> Reset</button><button onClick={useSample}><Sparkles size={14} /> Load sample</button></div></div>
     {showInfo && <div className="notice"><CircleHelp size={16} /> ATS checks are coming soon. Your CV is already kept in a clean, single-column format. <button onClick={() => setShowInfo(false)} aria-label="Dismiss notice"><X size={14} /></button></div>}{toast && <div className="toast" role="status" aria-live="polite"><Check size={15}/>{toast}</div>}
     <div className="workspace">
@@ -74,8 +79,10 @@ export default function Home() {
         </div>
         <div className="editor-footer"><span><i className="green-dot" /> Changes saved automatically</span><button onClick={clearCV}>Clear CV data</button></div>
       </aside>
-      <section className={`preview-panel ${mode === 'editor' ? 'mobile-hidden' : ''}`}><div className="preview-toolbar"><div><span className="preview-label">LIVE PREVIEW</span><span className="preview-sub">Updates as you edit</span></div><div className="preview-actions"><div className="preview-mobile-tabs"><button onClick={() => setMode('editor')}>Editor</button><button className="selected" onClick={() => setMode('preview')}>Preview</button></div></div></div><div className="paper-outer"><ResumePreview cv={cv}/></div><div className="preview-bottom"><span><span className="page-dot"/> A4 · {cv.personal.name || 'Untitled resume'}</span><span>ATS-friendly layout</span></div></section>
+      <section className={`preview-panel ${mode === 'editor' ? 'mobile-hidden' : ''}`}><div className="preview-toolbar"><div><span className="preview-label">LIVE PREVIEW</span><span className="preview-sub">{templateLabel[customization.template]}</span></div><div className="preview-actions"><div className="preview-mobile-tabs"><button onClick={() => setMode('editor')}>Editor</button><button className="selected" onClick={() => setMode('preview')}>Preview</button></div></div></div><ResumePreview cv={cv} customization={customization}/><div className="preview-bottom"><span><span className="page-dot"/> A4 · {cv.personal.name || 'Untitled resume'}</span><span>{templateLabel[customization.template]} · ATS-friendly layout</span></div></section>
     </div>
+    {openPanel === 'templates' && <TemplateSelector value={customization.template} onChange={(template) => { setTemplate(template); setOpenPanel(null); }} onClose={() => setOpenPanel(null)}/>}
+    {openPanel === 'customize' && <CustomizationPanel value={customization} onChange={setCustomization} onReset={() => { resetCustomization(); notify('Style settings reset'); }} onClose={() => setOpenPanel(null)}/>}
   </main>;
 }
 
@@ -89,10 +96,10 @@ function month(value: string) { if (!value) return ''; const [year, m] = value.s
 function webUrl(value: string) { return value ? (value.startsWith('http') ? value : `https://${value}`) : ''; }
 const PAGE_WIDTH = 794;
 const PAGE_HEIGHT = 1123;
-const PAGE_PAD_TOP = 68;
-const PAGE_PAD_BOTTOM = 76;
+const FONT_STACK: Record<CvFontFamily, string> = { Arial: 'Arial, Helvetica, sans-serif', Calibri: 'Calibri, Candara, sans-serif', Inter: 'Inter, Arial, sans-serif', Roboto: 'Roboto, Arial, sans-serif', 'Open Sans': '"Open Sans", Arial, sans-serif', Lato: 'Lato, Arial, sans-serif', Georgia: 'Georgia, serif' };
+function documentStyle(settings: CvCustomization): React.CSSProperties { return { '--cv-font-family': FONT_STACK[settings.fontFamily], '--cv-name-size': `${settings.nameSize}pt`, '--cv-heading-size': `${settings.headingSize}pt`, '--cv-body-size': `${settings.bodySize}pt`, '--cv-accent': settings.accentColor, '--cv-margin': `${settings.pageMargin}mm`, '--cv-section-spacing': `${settings.sectionSpacing}px`, '--cv-line-spacing': settings.lineSpacing, '--cv-heading-spacing': `${settings.headingSpacing}px`, '--cv-entry-spacing': `${settings.entrySpacing}px` } as React.CSSProperties; }
 
-const ResumePreview = memo(function ResumePreview({ cv }: { cv: CVData }) {
+const ResumePreview = memo(function ResumePreview({ cv, customization }: { cv: CVData; customization: CvCustomization }) {
   const outerRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -112,7 +119,7 @@ const ResumePreview = memo(function ResumePreview({ cv }: { cv: CVData }) {
     const certifications = cv.certifications.filter((x) => x.name || x.issuer).map((x) => <div className="resume-entry" key={x.id}><div className="resume-entry-top"><strong>{x.name}{x.issuer && ` — ${x.issuer}`}</strong><span>{month(x.date)}</span></div>{x.url && <a className="resume-link" href={webUrl(x.url)} target="_blank" rel="noreferrer">Credential</a>}</div>);
     const additional = Object.entries({ 'Leadership & Activities': cv.additional.leadership, Publications: cv.additional.publications, 'Awards & Achievements': cv.additional.awards, Languages: cv.additional.languages, References: cv.additional.references }).filter(([, value]) => value.trim()).map(([label, value]) => <p className="resume-additional" key={label}><strong>{label}: </strong>{value}</p>);
     const bySection: Record<CvSection, React.ReactNode[]> = { summary: cv.summary.trim() ? [<p key="summary-text">{cv.summary}</p>] : [], experience: entries, education, skills, projects, certifications, additional };
-    return cv.sectionOrder.flatMap((id) => sectionBlocks(id, bySection[id]));
+    return visibleSections(cv).flatMap((id) => sectionBlocks(id, bySection[id]));
   }, [cv]);
 
   useEffect(() => {
@@ -130,23 +137,18 @@ const ResumePreview = memo(function ResumePreview({ cv }: { cv: CVData }) {
     if (!measure) return;
     const blockNodes = Array.from(measure.querySelectorAll<HTMLElement>('[data-preview-block]'));
     const headerHeight = measure.querySelector<HTMLElement>('.resume-header')?.offsetHeight ?? 0;
-    const firstLimit = PAGE_HEIGHT - PAGE_PAD_TOP - PAGE_PAD_BOTTOM - headerHeight - 17;
-    const otherLimit = PAGE_HEIGHT - PAGE_PAD_TOP - PAGE_PAD_BOTTOM;
-    const next: number[][] = [[]];
-    let remaining = firstLimit;
-    blockNodes.forEach((node, index) => {
+    const marginPx = customization.pageMargin * 96 / 25.4;
+    const firstLimit = PAGE_HEIGHT - marginPx * 2 - headerHeight - 17;
+    const otherLimit = PAGE_HEIGHT - marginPx * 2;
+    const heights = blockNodes.map((node) => {
       const style = window.getComputedStyle(node);
-      const height = node.getBoundingClientRect().height + parseFloat(style.marginBottom || '0');
-      if (next[next.length - 1].length > 0 && height > remaining) {
-        next.push([]);
-        remaining = otherLimit;
-      }
-      next[next.length - 1].push(index);
-      remaining -= height;
+      return node.getBoundingClientRect().height + parseFloat(style.marginBottom || '0');
     });
+    const next = paginateBlocks(heights, firstLimit, otherLimit);
     setPageBlocks((current) => current.length === next.length && current.every((page, pageIndex) => page.length === next[pageIndex]?.length && page.every((blockIndex, index) => blockIndex === next[pageIndex][index])) ? current : next);
-  }, [blocks, cv.personal]);
+  }, [blocks, cv.personal, customization]);
 
   const header = <header className="resume-header"><h1>{cv.personal.name || 'Your Name'}</h1>{cv.personal.title && <div className="resume-title">{cv.personal.title}</div>}<div className="resume-contact">{links.map(([label, href], i) => <span key={`${label}-${i}`}>{i > 0 && <b>·</b>}{href ? <a href={href} target={href.startsWith('http') ? '_blank' : undefined} rel="noreferrer">{label}</a> : label}</span>)}</div></header>;
-  return <div className="paper-outer" ref={outerRef}><div className="paper-scale" style={{ width: PAGE_WIDTH * scale, height: (pageBlocks.length * PAGE_HEIGHT + Math.max(0, pageBlocks.length - 1) * 18) * scale }}><div className="resume-pages" style={{ transform: `scale(${scale})` }}>{pageBlocks.map((page, pageIndex) => <article className="resume-page" key={pageIndex}>{pageIndex === 0 && header}<div className="resume-page-content">{page.map((blockIndex) => blocks[blockIndex])}</div><div className="resume-page-number">Page {pageIndex + 1} of {pageBlocks.length}</div></article>)}</div></div><div className="resume-measure" ref={measureRef} aria-hidden="true">{header}{blocks}</div></div>;
+  const style = documentStyle(customization);
+  return <div className="paper-outer" ref={outerRef}><div className="paper-scale" style={{ width: PAGE_WIDTH * scale, height: (pageBlocks.length * PAGE_HEIGHT + Math.max(0, pageBlocks.length - 1) * 18) * scale }}><div className="resume-pages" style={{ transform: `scale(${scale})` }}>{pageBlocks.map((page, pageIndex) => <article className={`resume-page template-${customization.template}`} style={style} key={pageIndex}>{pageIndex === 0 && header}<div className="resume-page-content">{page.map((blockIndex) => blocks[blockIndex])}</div><div className="resume-page-number">Page {pageIndex + 1} of {pageBlocks.length}</div></article>)}</div></div><div className={`resume-measure template-${customization.template}`} style={style} ref={measureRef} aria-hidden="true">{header}{blocks}</div></div>;
 });

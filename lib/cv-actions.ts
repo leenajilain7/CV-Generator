@@ -40,3 +40,7 @@ export function moveSection(cv: CVData, section: CvSection, direction: -1 | 1): 
   [sectionOrder[from], sectionOrder[to]] = [sectionOrder[to], sectionOrder[from]];
   return { ...cv, sectionOrder };
 }
+
+export function visibleSections(cv: CVData): CvSection[] {
+  return cv.sectionOrder.filter((section) => !cv.hiddenSections.includes(section));
+}

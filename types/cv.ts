@@ -4,6 +4,21 @@ export type Project = { id: string; name: string; type: string; role: string; da
 export type Certification = { id: string; name: string; issuer: string; date: string; url: string };
 export type SkillGroup = { id: string; name: string; skills: string };
 export type CvSection = 'summary' | 'experience' | 'education' | 'skills' | 'projects' | 'certifications' | 'additional';
+export type CvTemplateId = 'classic' | 'modern' | 'compact';
+export type CvFontFamily = 'Arial' | 'Calibri' | 'Inter' | 'Roboto' | 'Open Sans' | 'Lato' | 'Georgia';
+export type CvCustomization = {
+  template: CvTemplateId;
+  fontFamily: CvFontFamily;
+  nameSize: number;
+  headingSize: number;
+  bodySize: number;
+  accentColor: string;
+  pageMargin: number;
+  sectionSpacing: number;
+  lineSpacing: number;
+  headingSpacing: number;
+  entrySpacing: number;
+};
 export type CVData = {
   personal: { name: string; title: string; email: string; phone: string; location: string; linkedin: string; github: string; portfolio: string; website: string };
   summary: string; experience: Experience[]; education: Education[]; projects: Project[]; certifications: Certification[]; skills: SkillGroup[];

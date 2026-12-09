@@ -2,7 +2,9 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { moveSection as reorderSection, toggleSection as changeSectionVisibility } from '../lib/cv-actions';
-import type { CVData, CvSection } from '../types/cv';
+import { clampCustomization, DEFAULT_CV_CUSTOMIZATION } from '../lib/cv-customization';
+import { mergePersistedState } from '../lib/cv-persistence';
+import type { CVData, CvCustomization, CvSection, CvTemplateId } from '../types/cv';
 
 export const emptyCV: CVData = {
   personal: { name: '', title: '', email: '', phone: '', location: '', linkedin: '', github: '', portfolio: '', website: '' },
@@ -21,17 +23,17 @@ export const sampleCV: CVData = {
   additional: { leadership: 'Volunteer developer, Portland Community Pantry Network (fictional sample)', publications: '', awards: '', languages: 'English (Native), Mandarin (Conversational)', references: '' },
   sectionOrder: ['summary', 'experience', 'education', 'skills', 'projects', 'certifications', 'additional'], hiddenSections: []
 };
-type Store = { cv: CVData; setCv: (cv: CVData) => void; update: <K extends keyof CVData>(key: K, value: CVData[K]) => void; reset: () => void; loadSample: () => void; toggleSection: (section: CvSection) => void; moveSection: (section: CvSection, direction: -1 | 1) => void };
+type Store = { cv: CVData; customization: CvCustomization; setCv: (cv: CVData) => void; update: <K extends keyof CVData>(key: K, value: CVData[K]) => void; reset: () => void; loadSample: () => void; setCustomization: (values: Partial<CvCustomization>) => void; setTemplate: (template: CvTemplateId) => void; resetCustomization: () => void; toggleSection: (section: CvSection) => void; moveSection: (section: CvSection, direction: -1 | 1) => void };
 export const useCVStore = create<Store>()(persist((set) => ({
   cv: emptyCV,
+  customization: DEFAULT_CV_CUSTOMIZATION,
   setCv: (cv) => set({ cv }),
   update: (key, value) => set((state) => ({ cv: { ...state.cv, [key]: value } })),
-  reset: () => { set({ cv: emptyCV }); if (typeof window !== 'undefined') window.localStorage.removeItem('clearcv-data'); },
+  reset: () => set({ cv: emptyCV }),
   loadSample: () => set({ cv: sampleCV }),
+  setCustomization: (values) => set((state) => ({ customization: clampCustomization({ ...state.customization, ...values }) })),
+  setTemplate: (template) => set((state) => ({ customization: { ...state.customization, template } })),
+  resetCustomization: () => set({ customization: DEFAULT_CV_CUSTOMIZATION }),
   toggleSection: (section) => set((state) => ({ cv: changeSectionVisibility(state.cv, section) })),
   moveSection: (section, direction) => set((state) => ({ cv: reorderSection(state.cv, section, direction) }))
-}), { name: 'clearcv-data', storage: createJSONStorage(() => localStorage), partialize: (state) => ({ cv: state.cv }), merge: (persisted, current) => {
-  const saved = persisted as Partial<Store> | undefined;
-  if (!saved?.cv) return current;
-  return { ...current, ...saved, cv: { ...current.cv, ...saved.cv, personal: { ...current.cv.personal, ...saved.cv.personal }, additional: { ...current.cv.additional, ...saved.cv.additional }, sectionOrder: saved.cv.sectionOrder?.length ? saved.cv.sectionOrder : current.cv.sectionOrder, hiddenSections: saved.cv.hiddenSections ?? current.cv.hiddenSections } };
-} }));
+}), { name: 'clearcv-data', storage: createJSONStorage(() => localStorage), partialize: (state) => ({ cv: state.cv, customization: state.customization }), merge: (persisted, current) => ({ ...current, ...mergePersistedState(persisted, current) }) }));
