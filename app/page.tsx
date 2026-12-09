@@ -1,183 +1,324 @@
 'use client';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { z } from 'zod';
-import { zodResolver } from '@hookform/resolvers/zod';
+
+import { useEffect, useRef, useState } from 'react';
 import { useCVStore } from '@/store/cv-store';
-import { addEntry as addCvEntry, moveEntry as moveCvEntry, removeEntry as removeCvEntry, updateEntry as updateCvEntry, visibleSections } from '@/lib/cv-actions';
-import { paginateBlocks } from '@/lib/pagination';
 import { CustomizationPanel } from '@/components/customization/CustomizationPanel';
+import { CvEditorPanel } from '@/components/editor/CvEditorPanel';
 import { ExportDialog } from '@/components/export/ExportDialog';
+import { ResumePreview } from '@/components/preview/ResumePreview';
 import { TemplateSelector } from '@/components/templates/TemplateSelector';
-import type { CVData, CvCustomization, CvFontFamily, CvSection, CvTemplateId } from '@/types/cv';
-import { AlertCircle, ArrowDown, ArrowRight, ArrowUp, Award, BriefcaseBusiness, Check, ChevronDown, ChevronRight, Code2, Download, Eye, EyeOff, FileText, GraduationCap, LayoutTemplate, PanelLeftClose, PanelLeftOpen, Plus, RotateCcw, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, X } from 'lucide-react';
+import type { CVData, CvTemplateId } from '@/types/cv';
+import {
+  AlertCircle,
+  Check,
+  ChevronRight,
+  Download,
+  FileText,
+  LayoutTemplate,
+  RotateCcw,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  X
+} from 'lucide-react';
 
-const sections: { id: CvSection; title: string; icon: typeof UserRound }[] = [
-  { id: 'summary', title: 'Professional summary', icon: FileText }, { id: 'experience', title: 'Work experience', icon: BriefcaseBusiness }, { id: 'education', title: 'Education', icon: GraduationCap }, { id: 'skills', title: 'Skills', icon: Code2 }, { id: 'projects', title: 'Projects', icon: Code2 }, { id: 'certifications', title: 'Certifications', icon: Award }, { id: 'additional', title: 'Additional sections', icon: Plus }
-];
-const templateLabel: Record<CvTemplateId, string> = { classic: 'Classic Professional', modern: 'Modern Professional', compact: 'Compact Professional' };
-const profileSchema = z.object({ name: z.string().trim().min(1, 'Add your full name').max(100), title: z.string().max(100), email: z.string().trim().min(1, 'Add an email address').email('Enter a valid email address'), phone: z.string().max(40), location: z.string().max(100), linkedin: z.string().max(200), github: z.string().max(200), portfolio: z.string().max(200), website: z.string().max(200) });
-type Profile = z.infer<typeof profileSchema>;
-const uid = () => Math.random().toString(36).slice(2, 10);
-
-function Input({ label, value, onChange, placeholder = '', type = 'text' }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) { return <label className="field"><span>{label}</span><input type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} /></label>; }
-function TextArea({ label, value, onChange, placeholder = '', rows = 4 }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; rows?: number }) { return <label className="field"><span>{label}</span><textarea rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} /></label>; }
+const templateLabel: Record<CvTemplateId, string> = {
+  classic: 'Classic Professional',
+  modern: 'Modern Professional',
+  compact: 'Compact Professional'
+};
 
 export default function Home() {
-  const { cv, customization, update, reset, loadSample, setCustomization, setTemplate, resetCustomization, toggleSection, moveSection } = useCVStore();
-  const [active, setActive] = useState('personal');
-  const [expanded, setExpanded] = useState<string | null>('personal');
+  const {
+    cv,
+    customization,
+    update,
+    reset,
+    loadSample,
+    setCustomization,
+    setTemplate,
+    resetCustomization,
+    toggleSection,
+    moveSection
+  } = useCVStore();
+
   const [mode, setMode] = useState<'editor' | 'preview'>('editor');
   const [ready, setReady] = useState(false);
   const [saved, setSaved] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showIntro, setShowIntro] = useState(true);
-  const [navOpen, setNavOpen] = useState(true);
   const [toast, setToast] = useState('');
   const [toastTone, setToastTone] = useState<'success' | 'error'>('success');
-  const [openPanel, setOpenPanel] = useState<'templates' | 'customize' | 'export' | null>(null);
+  const [openPanel, setOpenPanel] = useState<'templates' | 'customize' | 'export' | null>(
+    null
+  );
   const [includePageNumbers, setIncludePageNumbers] = useState(true);
   const [previewPageCount, setPreviewPageCount] = useState(1);
+  const [focusPersonalSignal, setFocusPersonalSignal] = useState(0);
   const toastTimerRef = useRef<number | null>(null);
-  const { register, reset: resetProfile, getValues, formState: { errors } } = useForm<Profile>({ resolver: zodResolver(profileSchema), defaultValues: cv.personal, mode: 'onChange' });
-  useEffect(() => { setReady(true); }, []);
-  useEffect(() => { if (JSON.stringify(getValues()) !== JSON.stringify(cv.personal)) resetProfile(cv.personal); }, [cv.personal, getValues, resetProfile]);
-  useEffect(() => { if (!ready) return; setSaved(false); const t = setTimeout(() => setSaved(true), 450); return () => clearTimeout(t); }, [cv, ready]);
-  const bindProfile = (field: keyof Profile) => { const input = register(field); return { ...input, onChange: (event: React.ChangeEvent<HTMLInputElement>) => { input.onChange(event); update('personal', { ...cv.personal, [field]: event.currentTarget.value }); } }; };
+
   useEffect(() => {
-    const root = document.querySelector('.editor-scroll');
-    if (!root) return;
-    const observer = new IntersectionObserver((entries) => { const current = entries.filter((entry) => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]; if (current) setActive(current.target.id.replace('edit-', '')); }, { root, rootMargin: '-4% 0px -76% 0px', threshold: [0, 0.15, 0.4] });
-    root.querySelectorAll('.edit-card[id^="edit-"]').forEach((element) => observer.observe(element));
-    return () => observer.disconnect();
-  }, [ready, cv.sectionOrder]);
-  const setField = <K extends keyof CVData>(key: K, value: CVData[K]) => update(key, value);
-  const scrollTo = (id: string) => { setActive(id); setExpanded(id); document.getElementById(`edit-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  const startBuilding = () => {
-    setMode('editor');
-    setActive('personal');
-    setExpanded('personal');
-    window.setTimeout(() => {
-      document.getElementById('edit-personal')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      document.querySelector<HTMLInputElement>('#edit-personal input')?.focus();
-    }, 40);
-  };
-  const addEntry = <K extends 'experience' | 'education' | 'projects' | 'certifications' | 'skills'>(key: K, item: CVData[K][number]) => setField(key, addCvEntry(cv, key, item)[key]);
-  const updateEntry = <K extends 'experience' | 'education' | 'projects' | 'certifications' | 'skills'>(key: K, id: string, field: keyof CVData[K][number], value: string | boolean) => setField(key, updateCvEntry(cv, key, id, field, value)[key]);
-  const removeEntry = <K extends 'experience' | 'education' | 'projects' | 'certifications' | 'skills'>(key: K, id: string) => { if (window.confirm('Remove this entry from your CV?')) { setField(key, removeCvEntry(cv, key, id)[key]); notify('Entry removed'); } };
-  const clearCV = () => { if (window.confirm('Clear all saved CV data?')) { reset(); notify('Saved CV data cleared'); } };
-  const useSample = () => { loadSample(); notify('Software developer sample loaded'); };
-  const moveEntry = <K extends 'experience' | 'education' | 'projects' | 'certifications' | 'skills'>(key: K, id: string, direction: -1 | 1) => setField(key, moveCvEntry(cv, key, id, direction)[key]);
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    setSaved(false);
+    const timer = window.setTimeout(() => setSaved(true), 450);
+    return () => window.clearTimeout(timer);
+  }, [cv, customization, ready]);
+
   const notify = (message: string, tone: 'success' | 'error' = 'success') => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     setToastTone(tone);
     setToast(message);
     toastTimerRef.current = window.setTimeout(() => setToast(''), 2800);
   };
-  if (!ready) return <div className="loading">Preparing your workspace…</div>;
-  return <main className="app-shell">
-    <header className="topbar"><a className="brand" href="#edit-personal" onClick={(e) => { e.preventDefault(); startBuilding(); }}><span className="brand-mark"><FileText size={19} /></span><span>clear<span className="brand-accent">cv</span></span></a><div className="top-middle"><span className="doc-name">{cv.personal.name || 'Untitled resume'}</span><span className="save-status"><i className={saved ? 'green-dot' : 'pulse-dot'} />{saved ? 'Saved locally' : 'Saving…'}</span></div><div className="top-actions"><button className={`top-button ${openPanel === 'templates' ? 'top-active' : ''}`} onClick={() => setOpenPanel('templates')} aria-haspopup="dialog"><LayoutTemplate size={15} /> Templates</button><button className={`top-button ${openPanel === 'customize' ? 'top-active' : ''}`} onClick={() => setOpenPanel('customize')} aria-haspopup="dialog"><SlidersHorizontal size={15} /> Customize</button><button className={`top-button top-export-button ${openPanel === 'export' ? 'top-active' : ''}`} onClick={() => setOpenPanel('export')} aria-haspopup="dialog"><Download size={15} /> Export</button></div></header>
-    <div className="subbar"><div><span className="crumb-muted">My resumes</span><ChevronRight size={14} /><span>{cv.personal.name || 'Untitled resume'}</span></div><div className="sub-actions"><button onClick={() => setShowPrivacy(!showPrivacy)} aria-expanded={showPrivacy}><ShieldCheck size={14} /> Privacy</button><button onClick={clearCV}><RotateCcw size={14} /> Reset</button><button onClick={useSample}><Sparkles size={14} /> Load sample</button></div></div>
-    {showPrivacy && <div className="notice" role="region" aria-label="Local browser storage privacy notice"><ShieldCheck size={16} /> <span><strong>Local browser storage:</strong> Your CV is saved automatically in this browser&rsquo;s <code>localStorage</code> and is never sent to any external server. Data does not automatically transfer across different browsers or devices — export a PDF or Word (.docx) copy to back up or share your CV.</span> <button onClick={() => setShowPrivacy(false)} aria-label="Dismiss privacy notice"><X size={14} /></button></div>}{toast && <div className={`toast ${toastTone === 'error' ? 'toast-error' : ''}`} role={toastTone === 'error' ? 'alert' : 'status'} aria-live="polite">{toastTone === 'error' ? <AlertCircle size={15}/> : <Check size={15}/>}{toast}</div>}
-    <div className="workspace">
-      <aside className={`editor-panel ${mode === 'preview' ? 'mobile-hidden' : ''}`}>
-        <div className="editor-heading"><div><div className="eyebrow">FREE ATS-FRIENDLY CV BUILDER</div><h1>Resume builder</h1><p>Build, customise, and download your CV as PDF or Word (.docx) — no sign-in required.</p></div><button className="help-button" onClick={() => setShowPrivacy(!showPrivacy)} aria-label="Local storage privacy details" title="Your CV is stored locally in this browser"><ShieldCheck size={17} /></button></div>
-        {showIntro && <div className="public-intro-card"><div className="public-intro-head"><strong>Create a clean, recruiter-ready CV in minutes</strong><button type="button" className="intro-dismiss" onClick={() => setShowIntro(false)} aria-label="Hide welcome card"><X size={14} /></button></div><p>Choose from three single-column ATS-friendly templates, preview multi-page A4 output live, and export selectable PDF or editable Word documents directly in your browser.</p><div className="public-intro-actions"><button type="button" className="start-cv-button" onClick={startBuilding}>Start Building Your CV <ArrowRight size={14} /></button><button type="button" className="sample-cv-button" onClick={useSample}>Try sample CV</button></div><small className="privacy-inline-note"><ShieldCheck size={12} /> Stored locally on this device only (not synced across browsers or devices).</small></div>}
-        <div className="editor-progress"><div><span>Resume completeness</span><strong>{Math.min(100, Math.round([!!cv.personal.name, !!cv.personal.email, !!cv.summary, cv.experience.length > 0, cv.education.length > 0, cv.skills.length > 0].filter(Boolean).length / 6 * 100))}%</strong></div><div className="progress-track"><i style={{ width: `${Math.min(100, Math.round([!!cv.personal.name, !!cv.personal.email, !!cv.summary, cv.experience.length > 0, cv.education.length > 0, cv.skills.length > 0].filter(Boolean).length / 6 * 100))}%` }} /></div></div>
-        <div className="mobile-tabs"><button className={mode === 'editor' ? 'selected' : ''} onClick={() => setMode('editor')}>Editor</button><button className={mode === 'preview' ? 'selected' : ''} onClick={() => setMode('preview')}>Preview</button></div>
-        <div className={`section-nav-wrap ${navOpen ? '' : 'collapsed'}`}><div className="section-nav-heading"><span className="nav-label">CONTENT</span><button onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-label={navOpen ? 'Collapse section navigation' : 'Expand section navigation'} title={navOpen ? 'Collapse section navigation' : 'Expand section navigation'}>{navOpen ? <PanelLeftClose size={15}/> : <PanelLeftOpen size={15}/>}</button></div>{navOpen && <nav className="section-nav"><button className={`nav-item ${active === 'personal' ? 'active' : ''}`} onClick={() => scrollTo('personal')}><span className="nav-icon"><UserRound size={16} /></span><span>Personal information</span><span className="nav-check">{cv.personal.name && cv.personal.email ? <Check size={14} /> : ''}</span></button>{[...sections].sort((a, b) => cv.sectionOrder.indexOf(a.id) - cv.sectionOrder.indexOf(b.id)).map(({ id, title, icon: Icon }) => <button key={id} className={`nav-item ${active === id ? 'active' : ''}`} onClick={() => scrollTo(id)}><span className="nav-icon"><Icon size={16} /></span><span>{title}</span><span className="nav-count">{id === 'experience' ? cv.experience.length : id === 'education' ? cv.education.length : id === 'skills' ? cv.skills.length : id === 'projects' ? cv.projects.length : id === 'certifications' ? cv.certifications.length : ''}</span></button>)}</nav>}</div>
-        <div className="editor-scroll">
-          <section className="edit-card" id="edit-personal"><button className="card-head" onClick={() => setExpanded(expanded === 'personal' ? null : 'personal')}><span className="card-icon purple"><UserRound size={16} /></span><span className="card-title">Personal information</span>{expanded === 'personal' ? <ChevronDown size={17} /> : <ChevronRight size={17} />}</button>{expanded === 'personal' && <div className="card-content"><div className="form-grid"><label className="field wide"><span>Full name <b className="required-mark">Required</b></span><input aria-invalid={!!errors.name} {...bindProfile('name')} placeholder="e.g. Jordan Lee" /></label><label className="field wide"><span>Professional title</span><input {...bindProfile('title')} placeholder="e.g. Product Designer" /></label><label className="field"><span>Email address <b className="required-mark">Required</b></span><input aria-invalid={!!errors.email} {...bindProfile('email')} placeholder="you@example.com" /></label><label className="field"><span>Phone number</span><input {...bindProfile('phone')} placeholder="+1 555 000 0000" /></label><label className="field wide"><span>Location</span><input {...bindProfile('location')} placeholder="City, Country" /></label>{(['linkedin','github','portfolio','website'] as const).map((field) => <label className="field" key={field}><span>{field === 'website' ? 'Personal website' : field[0].toUpperCase() + field.slice(1)} <small>Optional</small></span><input {...bindProfile(field)} placeholder={field === 'linkedin' ? 'linkedin.com/in/you' : `${field}.com/you`} /></label>)}</div>{(errors.name || errors.email) && <div className="validation-errors" role="alert">{errors.name && <p className="error-text">{errors.name.message}</p>}{errors.email && <p className="error-text">{errors.email.message}</p>}</div>}</div>}</section>
-          {[...sections].sort((a, b) => cv.sectionOrder.indexOf(a.id) - cv.sectionOrder.indexOf(b.id)).map(({ id, title, icon: Icon }, index) => <section className="edit-card" id={`edit-${id}`} key={id}><div className="card-head-wrap"><button className="card-head" onClick={() => setExpanded(expanded === id ? null : id)}><span className="card-icon"><Icon size={16} /></span><span className="card-title">{title}</span>{expanded === id ? <ChevronDown size={17} /> : <ChevronRight size={17} />}</button><div className="head-tools"><button title="Move up" disabled={index === 0} onClick={() => moveSection(id, -1)}><ArrowUp size={14} /></button><button title="Move down" disabled={index === sections.length - 1} onClick={() => moveSection(id, 1)}><ArrowDown size={14} /></button><button title={cv.hiddenSections.includes(id) ? 'Show section' : 'Hide section'} onClick={() => toggleSection(id)}>{cv.hiddenSections.includes(id) ? <EyeOff size={14} /> : <Eye size={14} />}</button></div></div>
-            {expanded === id && <div className="card-content">{id === 'summary' && <><TextArea label="Professional summary" value={cv.summary} onChange={(v) => setField('summary', v.slice(0, 600))} placeholder="Write 2–4 sentences about your experience, strengths, and what you bring to a team." rows={5} /><div className="char-count">{cv.summary.length} / 600 characters</div></>}
-              {id === 'experience' && <>{cv.experience.length === 0 && <EmptyState icon={BriefcaseBusiness} title="No work experience added yet." description="Add roles and achievements to show how you’ve contributed to past teams." action="Add experience" onAdd={() => addEntry('experience', { id: uid(), title: '', company: '', employmentType: '', location: '', start: '', end: '', current: false, description: '' })} />}{cv.experience.map((item, index) => <Entry index={index} count={cv.experience.length} onMoveUp={() => moveEntry('experience', item.id, -1)} onMoveDown={() => moveEntry('experience', item.id, 1)} key={item.id} title={item.title || item.company || 'New position'} onRemove={() => removeEntry('experience', item.id)}><div className="form-grid"><Input label="Job title" value={item.title} onChange={(v) => updateEntry('experience', item.id, 'title', v)} placeholder="e.g. Software Engineer" /><Input label="Company" value={item.company} onChange={(v) => updateEntry('experience', item.id, 'company', v)} placeholder="Company name" /><Input label="Location" value={item.location} onChange={(v) => updateEntry('experience', item.id, 'location', v)} placeholder="City, Country" /><Input label="Employment type" value={item.employmentType} onChange={(v) => updateEntry('experience', item.id, 'employmentType', v)} placeholder="Full-time, Contract…" /><Input label="Start date" type="month" value={item.start} onChange={(v) => updateEntry('experience', item.id, 'start', v)} /><Input label="End date" type="month" value={item.end} onChange={(v) => updateEntry('experience', item.id, 'end', v)} /> <label className="check-field"><input type="checkbox" checked={item.current} onChange={(e) => updateEntry('experience', item.id, 'current', e.target.checked)} /> I currently work here</label><div className="wide"><TextArea label="Responsibilities & achievements" value={item.description} onChange={(v) => updateEntry('experience', item.id, 'description', v)} placeholder="Describe your impact. Use one achievement per line." /></div></div></Entry>)}{cv.experience.length > 0 && <AddButton onClick={() => addEntry('experience', { id: uid(), title: '', company: '', employmentType: '', location: '', start: '', end: '', current: false, description: '' })}>Add experience</AddButton>}</>}
-              {id === 'education' && <>{cv.education.length === 0 && <EmptyState icon={GraduationCap} title="No education added yet." description="Add degrees, training, or other qualifications you’d like employers to see." action="Add education" onAdd={() => addEntry('education', { id: uid(), degree: '', institution: '', location: '', start: '', end: '', grade: '', description: '' })} />}{cv.education.map((item, index) => <Entry index={index} count={cv.education.length} onMoveUp={() => moveEntry('education', item.id, -1)} onMoveDown={() => moveEntry('education', item.id, 1)} key={item.id} title={item.degree || item.institution || 'New education'} onRemove={() => removeEntry('education', item.id)}><div className="form-grid"><Input label="Degree or qualification" value={item.degree} onChange={(v) => updateEntry('education', item.id, 'degree', v)} placeholder="e.g. BSc Computer Science" /><Input label="Institution" value={item.institution} onChange={(v) => updateEntry('education', item.id, 'institution', v)} placeholder="School or university" /><Input label="Location" value={item.location} onChange={(v) => updateEntry('education', item.id, 'location', v)} placeholder="City, Country" /><Input label="Grade or GPA" value={item.grade} onChange={(v) => updateEntry('education', item.id, 'grade', v)} placeholder="Optional" /><Input label="Start date" type="month" value={item.start} onChange={(v) => updateEntry('education', item.id, 'start', v)} /><Input label="End date" type="month" value={item.end} onChange={(v) => updateEntry('education', item.id, 'end', v)} /><div className="wide"><TextArea label="Additional details" value={item.description} onChange={(v) => updateEntry('education', item.id, 'description', v)} placeholder="Honors, relevant coursework…" rows={2} /></div></div></Entry>)}{cv.education.length > 0 && <AddButton onClick={() => addEntry('education', { id: uid(), degree: '', institution: '', location: '', start: '', end: '', grade: '', description: '' })}>Add education</AddButton>}</>}
-              {id === 'skills' && <>{cv.skills.length === 0 && <EmptyState icon={Code2} title="No skills added yet." description="Group your technical skills by language, platform, or tool." action="Add skill category" onAdd={() => addEntry('skills', { id: uid(), name: '', skills: '' })} />}{cv.skills.map((item, index) => <Entry index={index} count={cv.skills.length} onMoveUp={() => moveEntry('skills', item.id, -1)} onMoveDown={() => moveEntry('skills', item.id, 1)} key={item.id} title={item.name || 'New skill category'} onRemove={() => removeEntry('skills', item.id)}><Input label="Category name" value={item.name} onChange={(v) => updateEntry('skills', item.id, 'name', v)} placeholder="e.g. Programming languages" /><SkillEditor value={item.skills} onChange={(v) => updateEntry('skills', item.id, 'skills', v)} /></Entry>)}{cv.skills.length > 0 && <AddButton onClick={() => addEntry('skills', { id: uid(), name: '', skills: '' })}>Add skill category</AddButton>}</>}
-              {id === 'projects' && <>{cv.projects.length === 0 && <EmptyState icon={Code2} title="No projects added yet." description="Show software you’ve built, contributed to, or explored." action="Add project" onAdd={() => addEntry('projects', { id: uid(), name: '', type: '', role: '', dates: '', description: '', technologies: '', url: '' })} />}{cv.projects.map((item, index) => <Entry index={index} count={cv.projects.length} onMoveUp={() => moveEntry('projects', item.id, -1)} onMoveDown={() => moveEntry('projects', item.id, 1)} key={item.id} title={item.name || 'New project'} onRemove={() => removeEntry('projects', item.id)}><div className="form-grid"><Input label="Project name" value={item.name} onChange={(v) => updateEntry('projects', item.id, 'name', v)} placeholder="Project name" /><Input label="Project type" value={item.type} onChange={(v) => updateEntry('projects', item.id, 'type', v)} placeholder="Personal, open source…" /><Input label="Role" value={item.role} onChange={(v) => updateEntry('projects', item.id, 'role', v)} placeholder="Your role" /><Input label="Dates" value={item.dates} onChange={(v) => updateEntry('projects', item.id, 'dates', v)} placeholder="2023 – 2024" /><Input label="Technologies" value={item.technologies} onChange={(v) => updateEntry('projects', item.id, 'technologies', v)} placeholder="React, Node.js" /><div className="wide"><TextArea label="Description" value={item.description} onChange={(v) => updateEntry('projects', item.id, 'description', v)} placeholder="What did you build?" rows={2} /></div><div className="wide"><Input label="Project URL" value={item.url} onChange={(v) => updateEntry('projects', item.id, 'url', v)} placeholder="github.com/you/project" /></div></div></Entry>)}{cv.projects.length > 0 && <AddButton onClick={() => addEntry('projects', { id: uid(), name: '', type: '', role: '', dates: '', description: '', technologies: '', url: '' })}>Add project</AddButton>}</>}
-              {id === 'certifications' && <>{cv.certifications.length === 0 && <EmptyState icon={Award} title="No certifications added yet." description="Add relevant certificates and the organisations that issued them." action="Add certification" onAdd={() => addEntry('certifications', { id: uid(), name: '', issuer: '', date: '', url: '' })} />}{cv.certifications.map((item, index) => <Entry index={index} count={cv.certifications.length} onMoveUp={() => moveEntry('certifications', item.id, -1)} onMoveDown={() => moveEntry('certifications', item.id, 1)} key={item.id} title={item.name || 'New certification'} onRemove={() => removeEntry('certifications', item.id)}><div className="form-grid"><Input label="Certificate name" value={item.name} onChange={(v) => updateEntry('certifications', item.id, 'name', v)} placeholder="Certificate name" /><Input label="Issuing organisation" value={item.issuer} onChange={(v) => updateEntry('certifications', item.id, 'issuer', v)} placeholder="Organisation" /><Input label="Issue date" type="month" value={item.date} onChange={(v) => updateEntry('certifications', item.id, 'date', v)} placeholder="" /><div className="wide"><Input label="Credential URL" value={item.url} onChange={(v) => updateEntry('certifications', item.id, 'url', v)} placeholder="https://…" /></div></div></Entry>)}{cv.certifications.length > 0 && <AddButton onClick={() => addEntry('certifications', { id: uid(), name: '', issuer: '', date: '', url: '' })}>Add certification</AddButton>}</>}
-              {id === 'additional' && <>{Object.values(cv.additional).every((value) => !value.trim()) && <EmptyState icon={Plus} title="No additional details yet." description="Add languages, leadership, publications, awards, or references when they strengthen your application." action="Add a detail" onAdd={() => document.querySelector<HTMLTextAreaElement>('#edit-additional textarea')?.focus()} />}<div className="form-grid"><TextArea label="Leadership & activities" value={cv.additional.leadership} onChange={(v) => setField('additional', { ...cv.additional, leadership: v })} placeholder="Volunteer work, leadership roles…" rows={2} /><TextArea label="Publications" value={cv.additional.publications} onChange={(v) => setField('additional', { ...cv.additional, publications: v })} placeholder="Articles, papers, talks…" rows={2} /><TextArea label="Awards & achievements" value={cv.additional.awards} onChange={(v) => setField('additional', { ...cv.additional, awards: v })} placeholder="Awards and recognition…" rows={2} /><TextArea label="Languages" value={cv.additional.languages} onChange={(v) => setField('additional', { ...cv.additional, languages: v })} placeholder="English (Native), French (Intermediate)" rows={2} /><TextArea label="References" value={cv.additional.references} onChange={(v) => setField('additional', { ...cv.additional, references: v })} placeholder="References available upon request" rows={2} /></div></>}
-            </div>}</section>)}
+
+  const setField = <K extends keyof CVData>(key: K, value: CVData[K]) => update(key, value);
+
+  const startBuilding = () => {
+    setMode('editor');
+    setFocusPersonalSignal((count) => count + 1);
+  };
+
+  const clearCV = () => {
+    if (window.confirm('Clear all saved CV data?')) {
+      reset();
+      notify('Saved CV data cleared');
+    }
+  };
+
+  const useSample = () => {
+    loadSample();
+    notify('Software developer sample loaded');
+  };
+
+  if (!ready) {
+    return <div className="loading">Preparing your workspace…</div>;
+  }
+
+  return (
+    <main className="app-shell">
+      <header className="topbar">
+        <a
+          className="brand"
+          href="#edit-personal"
+          onClick={(e) => {
+            e.preventDefault();
+            startBuilding();
+          }}
+        >
+          <span className="brand-mark">
+            <FileText size={19} />
+          </span>
+          <span>
+            clear<span className="brand-accent">cv</span>
+          </span>
+        </a>
+
+        <div className="top-middle">
+          <span className="doc-name">{cv.personal.name || 'Untitled resume'}</span>
+          <span className="save-status">
+            <i className={saved ? 'green-dot' : 'pulse-dot'} />
+            {saved ? 'Saved locally' : 'Saving…'}
+          </span>
         </div>
-        <div className="editor-footer"><span><i className="green-dot" /> Saved locally in this browser only</span><button onClick={clearCV}>Clear CV data</button></div>
-      </aside>
-      <section className={`preview-panel ${mode === 'editor' ? 'mobile-hidden' : ''}`}><div className="preview-toolbar"><div><span className="preview-label">LIVE PREVIEW</span><span className="preview-sub">{templateLabel[customization.template]}</span></div><div className="preview-actions"><div className="preview-mobile-tabs"><button onClick={() => setMode('editor')}>Editor</button><button className="selected" onClick={() => setMode('preview')}>Preview</button></div></div></div><ResumePreview cv={cv} customization={customization} includePageNumbers={includePageNumbers} onPageCountChange={setPreviewPageCount}/><div className="preview-bottom"><span><span className="page-dot"/> A4 · {cv.personal.name || 'Untitled resume'}</span><span>{templateLabel[customization.template]} · {previewPageCount} {previewPageCount === 1 ? 'page' : 'pages'}</span></div></section>
-    </div>
-    {openPanel === 'templates' && <TemplateSelector value={customization.template} onChange={(template) => { setTemplate(template); setOpenPanel(null); }} onClose={() => setOpenPanel(null)}/>}
-    {openPanel === 'customize' && <CustomizationPanel value={customization} onChange={setCustomization} onReset={() => { resetCustomization(); notify('Style settings reset'); }} onClose={() => setOpenPanel(null)}/>}
-    {openPanel === 'export' && <ExportDialog cv={cv} customization={customization} previewPageCount={previewPageCount} includePageNumbers={includePageNumbers} onTogglePageNumbers={setIncludePageNumbers} onSelectTemplate={setTemplate} onReviewPreview={() => { setOpenPanel(null); setMode('preview'); }} onSuccess={(msg) => notify(msg, 'success')} onError={(msg) => notify(msg, 'error')} onClose={() => setOpenPanel(null)}/>}
-  </main>;
+
+        <div className="top-actions">
+          <button
+            type="button"
+            className={`top-button ${openPanel === 'templates' ? 'top-active' : ''}`}
+            onClick={() => setOpenPanel('templates')}
+            aria-haspopup="dialog"
+          >
+            <LayoutTemplate size={15} /> Templates
+          </button>
+          <button
+            type="button"
+            className={`top-button ${openPanel === 'customize' ? 'top-active' : ''}`}
+            onClick={() => setOpenPanel('customize')}
+            aria-haspopup="dialog"
+          >
+            <SlidersHorizontal size={15} /> Customize
+          </button>
+          <button
+            type="button"
+            className={`top-button top-export-button ${
+              openPanel === 'export' ? 'top-active' : ''
+            }`}
+            onClick={() => setOpenPanel('export')}
+            aria-haspopup="dialog"
+          >
+            <Download size={15} /> Export
+          </button>
+        </div>
+      </header>
+
+      <div className="subbar">
+        <div>
+          <span className="crumb-muted">My resumes</span>
+          <ChevronRight size={14} />
+          <span>{cv.personal.name || 'Untitled resume'}</span>
+        </div>
+        <div className="sub-actions">
+          <button
+            type="button"
+            onClick={() => setShowPrivacy(!showPrivacy)}
+            aria-expanded={showPrivacy}
+          >
+            <ShieldCheck size={14} /> Privacy
+          </button>
+          <button type="button" onClick={clearCV}>
+            <RotateCcw size={14} /> Reset
+          </button>
+          <button type="button" onClick={useSample}>
+            <Sparkles size={14} /> Load sample
+          </button>
+        </div>
+      </div>
+
+      {showPrivacy && (
+        <div
+          className="notice"
+          role="region"
+          aria-label="Local browser storage privacy notice"
+        >
+          <ShieldCheck size={16} />
+          <span>
+            <strong>Local browser storage:</strong> Your CV is saved automatically in this
+            browser&rsquo;s <code>localStorage</code> and is never sent to any external
+            server. Data does not automatically transfer across different browsers or
+            devices — export a PDF or Word (.docx) copy to back up or share your CV.
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowPrivacy(false)}
+            aria-label="Dismiss privacy notice"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {toast && (
+        <div
+          className={`toast ${toastTone === 'error' ? 'toast-error' : ''}`}
+          role={toastTone === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          {toastTone === 'error' ? <AlertCircle size={15} /> : <Check size={15} />}
+          {toast}
+        </div>
+      )}
+
+      <div className="workspace">
+        <CvEditorPanel
+          cv={cv}
+          mode={mode}
+          onModeChange={setMode}
+          showIntro={showIntro}
+          onDismissIntro={() => setShowIntro(false)}
+          onTogglePrivacy={() => setShowPrivacy((prev) => !prev)}
+          onUpdateField={setField}
+          onToggleSection={toggleSection}
+          onMoveSection={moveSection}
+          onLoadSample={useSample}
+          onClearCv={clearCV}
+          onNotify={notify}
+          focusPersonalSignal={focusPersonalSignal}
+        />
+
+        <section
+          className={`preview-panel ${mode === 'editor' ? 'mobile-hidden' : ''}`}
+        >
+          <div className="preview-toolbar">
+            <div>
+              <span className="preview-label">LIVE PREVIEW</span>
+              <span className="preview-sub">{templateLabel[customization.template]}</span>
+            </div>
+            <div className="preview-actions">
+              <div className="preview-mobile-tabs" role="tablist" aria-label="Workspace view">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={false}
+                  onClick={() => setMode('editor')}
+                >
+                  Editor
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={true}
+                  className="selected"
+                  onClick={() => setMode('preview')}
+                >
+                  Preview
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <ResumePreview
+            cv={cv}
+            customization={customization}
+            includePageNumbers={includePageNumbers}
+            onPageCountChange={setPreviewPageCount}
+          />
+
+          <div className="preview-bottom">
+            <span>
+              <span className="page-dot" /> A4 · {cv.personal.name || 'Untitled resume'}
+            </span>
+            <span>
+              {templateLabel[customization.template]} · {previewPageCount}{' '}
+              {previewPageCount === 1 ? 'page' : 'pages'}
+            </span>
+          </div>
+        </section>
+      </div>
+
+      {openPanel === 'templates' && (
+        <TemplateSelector
+          value={customization.template}
+          onChange={(template) => {
+            setTemplate(template);
+            setOpenPanel(null);
+          }}
+          onClose={() => setOpenPanel(null)}
+        />
+      )}
+
+      {openPanel === 'customize' && (
+        <CustomizationPanel
+          value={customization}
+          onChange={setCustomization}
+          onReset={() => {
+            resetCustomization();
+            notify('Style settings reset');
+          }}
+          onClose={() => setOpenPanel(null)}
+        />
+      )}
+
+      {openPanel === 'export' && (
+        <ExportDialog
+          cv={cv}
+          customization={customization}
+          previewPageCount={previewPageCount}
+          includePageNumbers={includePageNumbers}
+          onTogglePageNumbers={setIncludePageNumbers}
+          onSelectTemplate={setTemplate}
+          onReviewPreview={() => {
+            setOpenPanel(null);
+            setMode('preview');
+          }}
+          onSuccess={(msg) => notify(msg, 'success')}
+          onError={(msg) => notify(msg, 'error')}
+          onClose={() => setOpenPanel(null)}
+        />
+      )}
+    </main>
+  );
 }
-
-function Entry({ title, onRemove, onMoveUp, onMoveDown, index = 0, count = 1, children }: { title: string; onRemove: () => void; onMoveUp: () => void; onMoveDown: () => void; index: number; count: number; children: React.ReactNode }) { const [open, setOpen] = useState(false); return <div className="entry-card"><div className="entry-head"><button className="entry-move" title="Move entry up" aria-label={`Move ${title} up`} disabled={index === 0} onClick={onMoveUp}><ArrowUp size={14}/></button><button className="entry-move" title="Move entry down" aria-label={`Move ${title} down`} disabled={index === count - 1} onClick={onMoveDown}><ArrowDown size={14}/></button><button className="entry-name" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <ChevronDown size={15}/> : <ChevronRight size={15}/>}<span>{title}</span></button><button className="remove-entry" title="Remove entry" aria-label={`Remove ${title}`} onClick={onRemove}><X size={15}/></button></div>{open && <div className="entry-content">{children}</div>}</div>; }
-function AddButton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) { return <button className="add-button" onClick={onClick}><Plus size={15}/>{children}</button>; }
-function EmptyState({ icon: Icon, title, description, action, onAdd }: { icon: typeof UserRound; title: string; description: string; action: string; onAdd: () => void }) { return <div className="empty-state"><span className="empty-icon"><Icon size={17}/></span><strong>{title}</strong><p>{description}</p><AddButton onClick={onAdd}>{action}</AddButton></div>; }
-function SkillEditor({ value, onChange }: { value: string; onChange: (value: string) => void }) { const [draft, setDraft] = useState(''); const skills = value.split(',').map((skill) => skill.trim()).filter(Boolean); const add = () => { const next = draft.trim().replace(/,$/, ''); if (next && !skills.some((skill) => skill.toLowerCase() === next.toLowerCase())) onChange([...skills, next].join(', ')); setDraft(''); }; return <div className="field skill-editor"><span>Skills</span><div className="skill-chips">{skills.map((skill) => <span className="skill-chip" key={skill}>{skill}<button type="button" aria-label={`Remove ${skill}`} onClick={() => onChange(skills.filter((item) => item !== skill).join(', '))}><X size={12}/></button></span>)}</div><div className="skill-add"><input aria-label="Add a skill" value={draft} placeholder="Type a skill and press Enter" onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } }} /><button type="button" className="skill-add-button" onClick={add} aria-label="Add skill"><Plus size={15}/></button></div></div>; }
-
-const sectionName: Record<CvSection, string> = { summary: 'Professional Summary', experience: 'Experience', education: 'Education', skills: 'Skills', projects: 'Projects', certifications: 'Certifications', additional: 'Additional Information' };
-function month(value: string) { if (!value) return ''; const [year, m] = value.split('-'); return new Date(Number(year), Number(m) - 1).toLocaleString('en-US', { month: 'short', year: 'numeric' }); }
-function webUrl(value: string) { return value ? (value.startsWith('http') ? value : `https://${value}`) : ''; }
-const PAGE_WIDTH = 794;
-const PAGE_HEIGHT = 1123;
-const FONT_STACK: Record<CvFontFamily, string> = { Arial: 'Arial, Helvetica, sans-serif', Calibri: 'Calibri, Candara, sans-serif', Inter: 'Inter, Arial, sans-serif', Roboto: 'Roboto, Arial, sans-serif', 'Open Sans': '"Open Sans", Arial, sans-serif', Lato: 'Lato, Arial, sans-serif', Georgia: 'Georgia, serif' };
-function documentStyle(settings: CvCustomization): React.CSSProperties { return { '--cv-font-family': FONT_STACK[settings.fontFamily], '--cv-name-size': `${settings.nameSize}pt`, '--cv-heading-size': '11pt', '--cv-body-size': `${settings.bodySize}pt`, '--cv-primary': settings.primaryColor, '--cv-accent': settings.accentColor, '--cv-margin': `${settings.pageMargin}mm`, '--cv-section-spacing': `${settings.sectionSpacing}px`, '--cv-line-spacing': settings.lineSpacing, '--cv-heading-spacing': `${settings.headingSpacing}px`, '--cv-entry-spacing': `${settings.entrySpacing}px` } as React.CSSProperties; }
-
-const ResumePreview = memo(function ResumePreview({ cv, customization, includePageNumbers = true, onPageCountChange }: { cv: CVData; customization: CvCustomization; includePageNumbers?: boolean; onPageCountChange?: (count: number) => void }) {
-  const outerRef = useRef<HTMLDivElement>(null);
-  const measureRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(1);
-  const [pageBlocks, setPageBlocks] = useState<number[][]>([[]]);
-  const allLinks: [string, string][] = [[cv.personal.email, `mailto:${cv.personal.email}`], [cv.personal.phone, `tel:${cv.personal.phone}`], [cv.personal.location, ''], [cv.personal.linkedin, webUrl(cv.personal.linkedin)], [cv.personal.github, webUrl(cv.personal.github)], [cv.personal.portfolio, webUrl(cv.personal.portfolio)], [cv.personal.website, webUrl(cv.personal.website)]];
-  const links = allLinks.filter(([label]) => !!label);
-
-  const blocks = useMemo(() => {
-    const sectionBlocks = (id: CvSection, items: React.ReactNode[]): React.ReactNode[] => {
-      if (cv.hiddenSections.includes(id) || items.length === 0) return [];
-      return [<section className="resume-block resume-section" data-preview-block key={`${id}-head`}><h2>{sectionName[id]}</h2>{items[0]}</section>, ...items.slice(1).map((item, index) => <div className="resume-block resume-section-continuation" data-preview-block key={`${id}-${index + 1}`}>{item}</div>)];
-    };
-    const entries = cv.experience.filter((x) => x.title || x.company || x.description || x.location).map((x) => <div className="resume-entry" key={x.id}><div className="resume-entry-top"><strong>{x.title}{x.company && <>, {x.company}</>}</strong><span>{month(x.start)}{(x.start || x.end || x.current) && ' – '}{x.current ? 'Present' : month(x.end)}</span></div>{(x.location || x.employmentType) && <div className="resume-meta">{[x.location, x.employmentType].filter(Boolean).join(' · ')}</div>}{x.description && <ul>{x.description.split('\n').filter(Boolean).map((line, i) => <li key={i}>{line.replace(/^[•-]\s*/, '')}</li>)}</ul>}</div>);
-    const education = cv.education.filter((x) => x.degree || x.institution || x.description).map((x) => <div className="resume-entry" key={x.id}><div className="resume-entry-top"><strong>{x.degree}{x.institution && <>, {x.institution}</>}</strong><span>{month(x.start)}{(x.start || x.end) && ' – '}{month(x.end)}</span></div>{(x.location || x.grade) && <div className="resume-meta">{[x.location, x.grade].filter(Boolean).join(' · ')}</div>}{x.description && <p>{x.description}</p>}</div>);
-    const skills = cv.skills.filter((x) => x.name || x.skills).map((x) => <div className="resume-skill" key={x.id}><strong>{x.name || 'Skills'}: </strong>{x.skills}</div>);
-    const projects = cv.projects.filter((x) => x.name || x.description || x.technologies || x.url).map((x) => <div className="resume-entry" key={x.id}><div className="resume-entry-top"><strong>{x.name}{x.role && ` — ${x.role}`}</strong><span>{x.dates}</span></div>{x.type && <div className="resume-meta">{x.type}</div>}{x.url && <a className="resume-link" href={webUrl(x.url)} target="_blank" rel="noreferrer">{x.url}</a>}{x.description && <p>{x.description}</p>}{x.technologies && <div className="resume-meta">Technologies: {x.technologies}</div>}</div>);
-    const certifications = cv.certifications.filter((x) => x.name || x.issuer).map((x) => <div className="resume-entry" key={x.id}><div className="resume-entry-top"><strong>{x.name}{x.issuer && ` — ${x.issuer}`}</strong><span>{month(x.date)}</span></div>{x.url && <a className="resume-link" href={webUrl(x.url)} target="_blank" rel="noreferrer">Credential</a>}</div>);
-    const additional = Object.entries({ 'Leadership & Activities': cv.additional.leadership, Publications: cv.additional.publications, 'Awards & Achievements': cv.additional.awards, Languages: cv.additional.languages, References: cv.additional.references }).filter(([, value]) => value.trim()).map(([label, value]) => <p className="resume-additional" key={label}><strong>{label}: </strong>{value}</p>);
-    const bySection: Record<CvSection, React.ReactNode[]> = { summary: cv.summary.trim() ? [<p key="summary-text">{cv.summary}</p>] : [], experience: entries, education, skills, projects, certifications, additional };
-    return visibleSections(cv).flatMap((id) => sectionBlocks(id, bySection[id]));
-  }, [cv]);
-
-  useEffect(() => {
-    const outer = outerRef.current;
-    if (!outer) return;
-    const updateScale = () => {
-      const computed = window.getComputedStyle(outer);
-      const padX = (parseFloat(computed.paddingLeft) || 0) + (parseFloat(computed.paddingRight) || 0);
-      const available = Math.max(200, outer.clientWidth - padX - 4);
-      setScale((current) => { const next = Math.min(1, available / PAGE_WIDTH); return Math.abs(current - next) < 0.005 ? current : next; });
-    };
-    updateScale();
-    const observer = new ResizeObserver(updateScale);
-    observer.observe(outer);
-    return () => observer.disconnect();
-  }, []);
-
-  useLayoutEffect(() => {
-    const measure = measureRef.current;
-    if (!measure) return;
-    const blockNodes = Array.from(measure.querySelectorAll<HTMLElement>('[data-preview-block]'));
-    const headerHeight = measure.querySelector<HTMLElement>('.resume-header')?.offsetHeight ?? 0;
-    const marginPx = customization.pageMargin * 96 / 25.4;
-    const footerPx = includePageNumbers ? 17 : 0;
-    const firstLimit = PAGE_HEIGHT - marginPx * 2 - headerHeight - footerPx;
-    const otherLimit = PAGE_HEIGHT - marginPx * 2 - footerPx;
-    const heights = blockNodes.map((node) => {
-      const style = window.getComputedStyle(node);
-      return node.getBoundingClientRect().height + parseFloat(style.marginBottom || '0');
-    });
-    const next = paginateBlocks(heights, firstLimit, otherLimit);
-    setPageBlocks((current) => current.length === next.length && current.every((page, pageIndex) => page.length === next[pageIndex]?.length && page.every((blockIndex, index) => blockIndex === next[pageIndex][index])) ? current : next);
-    onPageCountChange?.(next.length);
-  }, [blocks, cv.personal, customization, includePageNumbers, onPageCountChange]);
-
-  const header = <header className="resume-header"><h1>{cv.personal.name || 'Your Name'}</h1>{cv.personal.title && <div className="resume-title">{cv.personal.title}</div>}<div className="resume-contact">{links.map(([label, href], i) => <span key={`${label}-${i}`}>{i > 0 && <b>·</b>}{href ? <a href={href} target={href.startsWith('http') ? '_blank' : undefined} rel="noreferrer">{label}</a> : label}</span>)}</div></header>;
-  const style = documentStyle(customization);
-  return <div className="paper-outer" ref={outerRef}><div className="paper-scale" style={{ width: PAGE_WIDTH * scale, height: (pageBlocks.length * PAGE_HEIGHT + Math.max(0, pageBlocks.length - 1) * 18) * scale }}><div className="resume-pages" style={{ transform: `scale(${scale})` }}>{pageBlocks.map((page, pageIndex) => <article className={`resume-page template-${customization.template}`} style={style} key={pageIndex}>{pageIndex === 0 && header}<div className="resume-page-content">{page.map((blockIndex) => blocks[blockIndex])}</div>{includePageNumbers && <div className="resume-page-number">Page {pageIndex + 1} of {pageBlocks.length}</div>}</article>)}</div></div><div className={`resume-measure template-${customization.template}`} style={style} ref={measureRef} aria-hidden="true">{header}{blocks}</div></div>;
-});

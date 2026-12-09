@@ -767,11 +767,14 @@ function buildBulletListItems(
       textWidth,
       fonts.charSets
     );
+    // Keep individual short/medium bullet points together across page boundaries
+    const keepBulletIntact = lines.length <= 4;
     lines.forEach((line, lineIdx) => {
       const isLastLine = lineIdx === lines.length - 1;
       const extraGap = isLastLine && bulletIdx < bullets.length - 1 ? styles.bulletGap : 0;
       items.push({
         height: lineHeight + extraGap,
+        keepWithNext: keepBulletIntact && !isLastLine,
         render: (page, topY) => {
           const baselineY = topY - styles.bodySize * 0.86;
           if (lineIdx === 0) {
@@ -865,7 +868,22 @@ function buildSectionBlocks(
             )
           );
         }
-        entryItems.push(...buildBulletListItems(item.bullets, styles, fonts));
+        if (item.descriptionFormat === 'paragraph') {
+          item.paragraphs.forEach((paragraph) => {
+            entryItems.push(
+              ...buildParagraphItems(
+                paragraph,
+                fonts.regular,
+                styles.bodySize,
+                styles.colors.primary,
+                styles,
+                fonts
+              )
+            );
+          });
+        } else {
+          entryItems.push(...buildBulletListItems(item.bullets, styles, fonts));
+        }
         if (entryItems.length > 0) entryItemGroups.push(entryItems);
       });
     } else if (section.id === 'education') {
@@ -934,18 +952,20 @@ function buildSectionBlocks(
             ...buildLinkItems(pdfDoc, item.link.label, item.link.href, styles, fonts)
           );
         }
-        if (item.bullets.length === 1) {
-          entryItems.push(
-            ...buildParagraphItems(
-              item.bullets[0],
-              fonts.regular,
-              styles.bodySize,
-              styles.colors.primary,
-              styles,
-              fonts
-            )
-          );
-        } else if (item.bullets.length > 1) {
+        if (item.descriptionFormat === 'paragraph') {
+          item.paragraphs.forEach((paragraph) => {
+            entryItems.push(
+              ...buildParagraphItems(
+                paragraph,
+                fonts.regular,
+                styles.bodySize,
+                styles.colors.primary,
+                styles,
+                fonts
+              )
+            );
+          });
+        } else if (item.bullets.length > 0) {
           entryItems.push(...buildBulletListItems(item.bullets, styles, fonts));
         }
         if (item.technologies) {
@@ -972,6 +992,37 @@ function buildSectionBlocks(
             ...buildLinkItems(pdfDoc, item.link.label, item.link.href, styles, fonts)
           );
         }
+        if (entryItems.length > 0) entryItemGroups.push(entryItems);
+      });
+    } else if (section.id === 'leadership') {
+      section.items.forEach((item) => {
+        const entryItems: LayoutItem[] = [
+          ...buildEntryTopItems(item.heading, item.dateRange, styles, fonts)
+        ];
+        if (item.meta) {
+          entryItems.push(
+            ...buildParagraphItems(
+              item.meta,
+              fonts.italic,
+              styles.metaSize,
+              styles.colors.primary,
+              styles,
+              fonts
+            )
+          );
+        }
+        item.descriptionLines.forEach((line) => {
+          entryItems.push(
+            ...buildParagraphItems(
+              line,
+              fonts.regular,
+              styles.bodySize,
+              styles.colors.primary,
+              styles,
+              fonts
+            )
+          );
+        });
         if (entryItems.length > 0) entryItemGroups.push(entryItems);
       });
     } else if (section.id === 'additional') {

@@ -78,13 +78,47 @@ test('custom values are kept inside strict 2-size typography and 2-colour ranges
   assert.equal(settings.accentColor, '#7657D8');
 });
 
-test('old localStorage data keeps its CV and receives default customisation', () => {
-  const oldData = { cv: { ...sampleCV, hiddenSections: ['experience'], sectionOrder: ['projects', 'summary', 'experience', 'education', 'skills', 'certifications', 'additional'] } };
+test('old localStorage data keeps its CV, migrates legacy leadership, and receives default customisation', () => {
+  const legacySample = {
+    ...sampleCV,
+    leadership: undefined,
+    additional: {
+      ...sampleCV.additional,
+      leadership: 'Treasurer, Campus Computing Club'
+    },
+    hiddenSections: ['experience'],
+    sectionOrder: ['projects', 'summary', 'experience', 'education', 'skills', 'certifications', 'additional']
+  };
+  const oldData = { cv: legacySample };
   const restored = mergePersistedState(oldData, { cv: require('../.test-build/store/cv-store.js').emptyCV, customization: DEFAULT_CV_CUSTOMIZATION });
   assert.deepEqual(restored.cv.experience, sampleCV.experience);
   assert.deepEqual(restored.cv.hiddenSections, ['experience']);
-  assert.deepEqual(restored.cv.sectionOrder, oldData.cv.sectionOrder);
+  assert.deepEqual(restored.cv.sectionOrder, ['projects', 'summary', 'experience', 'education', 'skills', 'certifications', 'leadership', 'additional']);
+  assert.equal(restored.cv.leadership.length, 1);
+  assert.equal(restored.cv.leadership[0].role, 'Treasurer');
+  assert.equal(restored.cv.leadership[0].organization, 'Campus Computing Club');
+  assert.equal(restored.cv.additional.leadership, '');
   assert.deepEqual(restored.customization, DEFAULT_CV_CUSTOMIZATION);
+});
+
+test('leadership entries and project organization fields can be added, edited, reordered and removed', () => {
+  const withSecondLead = addEntry(sampleCV, 'leadership', {
+    id: 'l2',
+    role: 'Treasurer',
+    organization: 'Campus Tech Club',
+    location: 'Portland, OR',
+    start: '2024-05',
+    end: '2025-06',
+    current: false,
+    description: 'Managed annual club budget and sponsorships.'
+  });
+  assert.equal(withSecondLead.leadership.length, 2);
+  const movedLead = moveEntry(withSecondLead, 'leadership', 'l2', -1);
+  assert.deepEqual(movedLead.leadership.map((item) => item.id), ['l2', 'l1']);
+  const editedProj = updateEntry(movedLead, 'projects', 'p1', 'organization', 'State University Lab');
+  assert.equal(editedProj.projects[0].organization, 'State University Lab');
+  const removedLead = removeEntry(editedProj, 'leadership', 'l2');
+  assert.deepEqual(removedLead.leadership.map((item) => item.id), ['l1']);
 });
 
 test('pagination makes no extra pages for short content and splits long content at block boundaries', () => {

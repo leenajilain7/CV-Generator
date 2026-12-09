@@ -265,14 +265,16 @@ function buildSectionParagraphs(
         const isLastEntry = itemIdx === section.items.length - 1;
         const entryEndAfter = isLastEntry ? 0 : styles.entryAfterTwip;
         const hasMeta = Boolean(item.meta);
-        const hasBullets = item.bullets.length > 0;
+        const isParagraphMode = item.descriptionFormat === 'paragraph';
+        const bodyItems = isParagraphMode ? item.paragraphs : item.bullets;
+        const hasBody = bodyItems.length > 0;
 
         paragraphs.push(
           buildEntryHeaderParagraph(
             item.heading,
             item.dateRange,
-            hasMeta || hasBullets,
-            hasMeta || hasBullets ? 20 : entryEndAfter,
+            hasMeta || hasBody,
+            hasMeta || hasBody ? 20 : entryEndAfter,
             styles
           )
         );
@@ -280,10 +282,10 @@ function buildSectionParagraphs(
         if (hasMeta) {
           paragraphs.push(
             new Paragraph({
-              keepNext: hasBullets,
+              keepNext: hasBody,
               spacing: {
                 before: 0,
-                after: hasBullets ? 30 : entryEndAfter,
+                after: hasBody ? 30 : entryEndAfter,
                 line: styles.lineRule240
               },
               children: [
@@ -299,19 +301,20 @@ function buildSectionParagraphs(
           );
         }
 
-        item.bullets.forEach((bullet, bulletIdx) => {
-          const isLastBullet = bulletIdx === item.bullets.length - 1;
+        bodyItems.forEach((text, textIdx) => {
+          const isLastItem = textIdx === bodyItems.length - 1;
           paragraphs.push(
             new Paragraph({
-              bullet: { level: 0 },
+              bullet: isParagraphMode ? undefined : { level: 0 },
+              keepLines: true,
               spacing: {
                 before: 0,
-                after: isLastBullet ? entryEndAfter : styles.bulletAfterTwip,
+                after: isLastItem ? entryEndAfter : styles.bulletAfterTwip,
                 line: styles.lineRule240
               },
               children: [
                 new TextRun({
-                  text: cleanXml(bullet),
+                  text: cleanXml(text),
                   font: styles.fontFamily,
                   size: styles.bodyHalfPt,
                   color: styles.colors.primaryHex
@@ -415,9 +418,11 @@ function buildSectionParagraphs(
         const entryEndAfter = isLastEntry ? 0 : styles.entryAfterTwip;
         const hasMeta = Boolean(item.meta);
         const hasLink = Boolean(item.link);
-        const hasBullets = item.bullets.length > 0;
+        const isParagraphMode = item.descriptionFormat === 'paragraph';
+        const bodyItems = isParagraphMode ? item.paragraphs : item.bullets;
+        const hasBody = bodyItems.length > 0;
         const hasTech = Boolean(item.technologies);
-        const hasMoreAfterHeader = hasMeta || hasLink || hasBullets || hasTech;
+        const hasMoreAfterHeader = hasMeta || hasLink || hasBody || hasTech;
 
         paragraphs.push(
           buildEntryHeaderParagraph(
@@ -430,7 +435,7 @@ function buildSectionParagraphs(
         );
 
         if (hasMeta) {
-          const more = hasLink || hasBullets || hasTech;
+          const more = hasLink || hasBody || hasTech;
           paragraphs.push(
             new Paragraph({
               keepNext: more,
@@ -453,7 +458,7 @@ function buildSectionParagraphs(
         }
 
         if (item.link) {
-          const more = hasBullets || hasTech;
+          const more = hasBody || hasTech;
           paragraphs.push(
             new Paragraph({
               keepNext: more,
@@ -480,16 +485,17 @@ function buildSectionParagraphs(
           );
         }
 
-        item.bullets.forEach((bullet, bulletIdx) => {
-          const isLastBullet = bulletIdx === item.bullets.length - 1;
-          const after = isLastBullet
+        bodyItems.forEach((text, textIdx) => {
+          const isLastItem = textIdx === bodyItems.length - 1;
+          const after = isLastItem
             ? hasTech
               ? 30
               : entryEndAfter
             : styles.bulletAfterTwip;
           paragraphs.push(
             new Paragraph({
-              bullet: { level: 0 },
+              bullet: isParagraphMode ? undefined : { level: 0 },
+              keepLines: true,
               spacing: {
                 before: 0,
                 after,
@@ -497,7 +503,7 @@ function buildSectionParagraphs(
               },
               children: [
                 new TextRun({
-                  text: cleanXml(bullet),
+                  text: cleanXml(text),
                   font: styles.fontFamily,
                   size: styles.bodyHalfPt,
                   color: styles.colors.primaryHex
@@ -569,6 +575,66 @@ function buildSectionParagraphs(
             })
           );
         }
+      });
+    } else if (section.id === 'leadership') {
+      section.items.forEach((item, itemIdx) => {
+        const isLastEntry = itemIdx === section.items.length - 1;
+        const entryEndAfter = isLastEntry ? 0 : styles.entryAfterTwip;
+        const hasMeta = Boolean(item.meta);
+        const hasDesc = item.descriptionLines.length > 0;
+
+        paragraphs.push(
+          buildEntryHeaderParagraph(
+            item.heading,
+            item.dateRange,
+            hasMeta || hasDesc,
+            hasMeta || hasDesc ? 20 : entryEndAfter,
+            styles
+          )
+        );
+
+        if (hasMeta) {
+          paragraphs.push(
+            new Paragraph({
+              keepNext: hasDesc,
+              spacing: {
+                before: 0,
+                after: hasDesc ? 30 : entryEndAfter,
+                line: styles.lineRule240
+              },
+              children: [
+                new TextRun({
+                  text: cleanXml(item.meta),
+                  font: styles.fontFamily,
+                  size: styles.metaHalfPt,
+                  italics: true,
+                  color: styles.colors.primaryHex
+                })
+              ]
+            })
+          );
+        }
+
+        item.descriptionLines.forEach((line, lineIdx) => {
+          const isLastLine = lineIdx === item.descriptionLines.length - 1;
+          paragraphs.push(
+            new Paragraph({
+              spacing: {
+                before: 0,
+                after: isLastLine ? entryEndAfter : 30,
+                line: styles.lineRule240
+              },
+              children: [
+                new TextRun({
+                  text: cleanXml(line),
+                  font: styles.fontFamily,
+                  size: styles.bodyHalfPt,
+                  color: styles.colors.primaryHex
+                })
+              ]
+            })
+          );
+        });
       });
     } else if (section.id === 'additional') {
       section.items.forEach((item, itemIdx) => {
