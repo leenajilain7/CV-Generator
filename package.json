@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --target es2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --outDir .test-build types/cv.ts lib/cv-actions.ts lib/cv-customization.ts lib/cv-persistence.ts lib/pagination.ts lib/export/index.ts store/cv-store.ts && node --test tests/*.test.cjs"
+    "test": "tsc --target es2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --outDir .test-build types/cv.ts lib/cv-actions.ts lib/cv-customization.ts lib/cv-persistence.ts lib/pagination.ts lib/export/index.ts lib/ai/schemas.ts lib/ai/prompts.ts lib/ai/rateLimit.ts lib/ai/openai.ts lib/ai/cvAssistant.ts lib/ai/httpHandler.ts lib/ai/applySuggestions.ts store/cv-store.ts && node --test tests/*.test.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
