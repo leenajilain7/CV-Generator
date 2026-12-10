@@ -314,3 +314,51 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .add-bullet-btn{align-self:flex-start;height:34px;padding:0 13px;border:1px dashed #c4bbe8;border-radius:8px;background:#faf8ff;color:#5841c2;font-size:12px;font-weight:650;display:inline-flex;align-items:center;gap:6px;transition:background .15s,border-color .15s}
 .add-bullet-btn:hover{background:#f0ebfe;border-color:#9e8ee0}
 .paragraph-mode-field textarea{min-height:126px}
+
+
+/* Refinements: Header divider removal, 1-row project layout, nested bullets, and section drag-and-drop. */
+.resume-header{border-bottom:none!important;padding-bottom:0!important;margin-bottom:13px}
+.template-modern .resume-header{text-align:left;border-bottom:none!important;border-left:none!important;padding-left:0!important;padding-bottom:0!important}
+.template-compact .resume-header{border-bottom:none!important;padding-bottom:0!important;margin-bottom:10px}
+.template-thumb-modern .thumb-name,.template-thumb-modern .thumb-heading{background:#242333}
+.template-thumb .thumb-rule{background:#7657D8;height:1.5px}
+
+.resume-contact{gap:2px 0;font-size:var(--cv-body-size,10pt);color:var(--cv-primary,#242333)}
+.resume-contact b{color:var(--cv-accent,#7657D8);font-weight:400;margin:0 6px}
+.resume-contact a{color:var(--cv-primary,#242333)!important}
+
+.resume-one-line-heading{font-size:var(--cv-body-size,10pt);color:var(--cv-primary,#242333);line-height:var(--cv-line-spacing,1.45);overflow-wrap:anywhere}
+.resume-one-line-heading strong{font-size:var(--cv-body-size,10pt);font-weight:700;color:var(--cv-primary,#242333)}
+.resume-inline-link{font-size:var(--cv-body-size,10pt);font-weight:700;color:var(--cv-primary,#242333)!important;text-decoration:underline!important;text-decoration-color:var(--cv-accent,#7657D8)!important;overflow-wrap:anywhere}
+.resume-inline-link.normal-weight{font-weight:400}
+
+.resume-project-summary{margin:2px 0 3px;font-size:var(--cv-body-size,10pt);color:var(--cv-primary,#242333)}
+.resume-project-labeled-line{margin:1px 0;font-size:var(--cv-body-size,10pt);color:var(--cv-primary,#242333)}
+.resume-project-labeled-line strong{font-weight:700;color:var(--cv-primary,#242333)}
+
+.resume-entry ul.resume-bullet-list{list-style-type:disc;padding-left:16px;margin:3px 0 0}
+.resume-entry ul.resume-subbullet-list{list-style-type:circle;padding-left:18px;margin:2px 0 2px}
+.resume-entry ul.resume-subbullet-list li::marker{color:var(--cv-primary,#242333)}
+.resume-compact-row{margin-bottom:calc(var(--cv-entry-spacing,8px) * 0.55)}
+.resume-reference-entry div{font-size:var(--cv-body-size,10pt);color:var(--cv-primary,#242333)}
+
+.section-drag-handle{width:30px;height:36px;margin-left:6px;border:0;border-radius:7px;background:transparent;color:#938fa5;display:grid;place-items:center;flex-shrink:0;cursor:grab;touch-action:none}
+.section-drag-handle:hover{background:#f0ecfd;color:#5f46ca}
+.section-drag-handle:active{cursor:grabbing}
+.accordion-section.is-dragging{opacity:.72;border-color:#7657D8;box-shadow:0 10px 28px #23175521}
+.accordion-section.is-drop-target{border-color:#7657D8;box-shadow:0 -3px 0 0 #7657D8,0 4px 16px #23175514}
+.accordion-section[data-reorderable-section] .accordion-trigger{padding-left:6px}
+
+.editor-field-inner{display:flex;flex-direction:column;gap:6px;width:100%}
+.editor-select{width:100%;min-height:41px;border:1px solid #dcd9e8;background:#fff;border-radius:8px;padding:9px 12px;font-size:13px;color:#242333;outline:none;transition:border-color .15s,box-shadow .15s}
+.editor-select:focus{border-color:#7657D8;box-shadow:0 0 0 3px #eeeafd}
+.project-heading-preview-note{padding:9px 12px;border-radius:8px;background:#f8f6ff;border:1px solid #e5dff8;font-size:11.5px;color:#4f4968;line-height:1.45;overflow-wrap:anywhere}
+.project-heading-preview-note strong{color:#242333}
+
+.bullet-item-row.is-nested{margin-left:24px;background:#f7f5fe;border-color:#dcd4f5}
+.bullet-marker-badge.nested{color:#5a42c4;font-size:15px}
+.bullet-indent-pair{display:flex;align-items:center;gap:2px}
+.bullet-add-actions{display:flex;flex-wrap:wrap;gap:8px}
+.add-bullet-btn.secondary{background:#fff;color:#4f3bad}
+.add-bullet-btn.secondary:hover{background:#f4f0fe}
+@media(max-width:650px){.bullet-item-row.is-nested{margin-left:14px}.section-drag-handle{width:26px;margin-left:3px}}

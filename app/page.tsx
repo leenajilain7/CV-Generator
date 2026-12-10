@@ -39,7 +39,8 @@ export default function Home() {
     setTemplate,
     resetCustomization,
     toggleSection,
-    moveSection
+    moveSection,
+    reorderSections
   } = useCVStore();
 
   const [mode, setMode] = useState<'editor' | 'preview'>('editor');
@@ -223,6 +224,7 @@ export default function Home() {
           onUpdateField={setField}
           onToggleSection={toggleSection}
           onMoveSection={moveSection}
+          onReorderSections={reorderSections}
           onLoadSample={useSample}
           onClearCv={clearCV}
           onNotify={notify}

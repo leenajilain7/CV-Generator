@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   addBulletItem,
   addEntry as addCvEntry,
+  indentBulletItem,
+  insertEntryAfter,
   moveBulletItem,
   moveEntry as moveCvEntry,
   normalizeSectionOrder,
@@ -20,12 +22,19 @@ import {
   type EntryCollection
 } from '@/lib/cv-actions';
 import { DescriptionEditor } from '@/components/editor/DescriptionEditor';
-import type { CVData, CvSection, DescriptionFormat } from '@/types/cv';
+import {
+  PROJECT_CATEGORIES,
+  type BulletLevel,
+  type CVData,
+  type CvSection,
+  type DescriptionFormat
+} from '@/types/cv';
 import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
   Award,
+  BookOpen,
   BriefcaseBusiness,
   Check,
   ChevronDown,
@@ -33,12 +42,13 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Code2,
+  ContactRound,
   Eye,
   EyeOff,
   FileText,
   FolderGit2,
   GraduationCap,
-  Layers,
+  GripVertical,
   Plus,
   ShieldCheck,
   Trash2,
@@ -49,60 +59,75 @@ import {
 
 const SECTION_META: Record<
   CvSection,
-  { title: string; subtitle: string; icon: typeof UserRound }
+  { title: string; shortTitle: string; subtitle: string; icon: typeof UserRound }
 > = {
   summary: {
-    title: 'Professional Summary',
-    subtitle: 'Concise overview of your background and focus',
+    title: 'Personal Statement',
+    shortTitle: 'Statement',
+    subtitle: 'Concise overview of your background and engineering focus',
     icon: FileText
   },
-  experience: {
-    title: 'Work Experience',
-    subtitle: 'Roles, responsibilities, and engineering contributions',
-    icon: BriefcaseBusiness
+  skills: {
+    title: 'Technical and Soft Skills',
+    shortTitle: 'Skills',
+    subtitle: 'Categorised programming languages, frameworks, tools, and soft skills',
+    icon: Code2
   },
   education: {
     title: 'Education',
-    subtitle: 'Degrees, diplomas, and academic coursework',
+    shortTitle: 'Education',
+    subtitle: 'Degrees, diplomas, institutions, and academic timelines',
     icon: GraduationCap
   },
-  skills: {
-    title: 'Technical Skills',
-    subtitle: 'Categorised languages, frameworks, and tools',
-    icon: Code2
+  experience: {
+    title: 'Work Experience',
+    shortTitle: 'Experience',
+    subtitle: 'Roles, responsibilities, and engineering contributions',
+    icon: BriefcaseBusiness
   },
   projects: {
     title: 'Projects',
-    subtitle: 'Software, mobile, web, and academic projects',
+    shortTitle: 'Projects',
+    subtitle: 'One-row heading, short description, role, stack, and nested bullets',
     icon: FolderGit2
   },
   certifications: {
     title: 'Certifications',
-    subtitle: 'Professional certificates and credentials',
+    shortTitle: 'Certifications',
+    subtitle: 'Professional certificates and issuing institutions',
     icon: Award
   },
   leadership: {
     title: 'Leadership & Extracurricular Activities',
-    subtitle: 'Clubs, volunteering, mentoring, and community roles',
+    shortTitle: 'Leadership',
+    subtitle: 'Clubs, societies, volunteering, and committee positions',
     icon: Users
   },
-  additional: {
-    title: 'Additional Sections',
-    subtitle: 'Publications, awards, languages, and references',
-    icon: Layers
+  publications: {
+    title: 'Research & Publications',
+    shortTitle: 'Publications',
+    subtitle: 'Optional papers, symposium research, articles, and DOI/URL links',
+    icon: BookOpen
+  },
+  references: {
+    title: 'References',
+    shortTitle: 'References',
+    subtitle: 'Structured academic and professional referees',
+    icon: ContactRound
   }
 };
 
 const ALL_ACCORDION_IDS = [
   'personal',
   'summary',
-  'experience',
-  'education',
   'skills',
+  'education',
+  'experience',
   'projects',
   'certifications',
   'leadership',
-  'additional'
+  'publications',
+  'references'
 ] as const;
 
 const profileSchema = z.object({
@@ -135,6 +160,7 @@ export type CvEditorPanelProps = {
   onUpdateField: <K extends keyof CVData>(key: K, value: CVData[K]) => void;
   onToggleSection: (section: CvSection) => void;
   onMoveSection: (section: CvSection, direction: -1 | 1) => void;
+  onReorderSections: (fromSection: CvSection, toSection: CvSection) => void;
   onLoadSample: () => void;
   onClearCv: () => void;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
@@ -151,6 +177,7 @@ export function CvEditorPanel({
   onUpdateField,
   onToggleSection,
   onMoveSection,
+  onReorderSections,
   onLoadSample,
   onClearCv,
   onNotify,
@@ -159,15 +186,22 @@ export function CvEditorPanel({
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     personal: true,
     summary: true,
-    experience: false,
-    education: false,
     skills: false,
+    education: false,
+    experience: false,
     projects: false,
     certifications: false,
     leadership: false,
-    additional: false
+    publications: false,
+    references: false
   });
   const [expandedEntries, setExpandedEntries] = useState<Record<string, boolean>>({});
+  const [draggingSection, setDraggingSection] = useState<CvSection | null>(null);
+  const [dragOverSection, setDragOverSection] = useState<CvSection | null>(null);
+  const pointerDragRef = useRef<{
+    activeId: CvSection | null;
+    pointerId: number | null;
+  }>({ activeId: null, pointerId: null });
 
   const {
     register,
@@ -247,9 +281,22 @@ export function CvEditorPanel({
     setExpandedEntries((prev) => ({ ...prev, [id]: !currentlyOpen }));
   };
 
-  const addEntry = <K extends EntryCollection>(key: K, item: CVData[K][number]) => {
-    onUpdateField(key, addCvEntry(cv, key, item)[key]);
+  const addEntry = <K extends EntryCollection>(
+    key: K,
+    item: CVData[K][number],
+    afterId?: string
+  ) => {
+    const nextCv = afterId
+      ? insertEntryAfter(cv, key, afterId, item)
+      : addCvEntry(cv, key, item);
+    onUpdateField(key, nextCv[key]);
     setExpandedEntries((prev) => ({ ...prev, [item.id]: true }));
+    window.setTimeout(() => {
+      const card = document.querySelector<HTMLInputElement>(
+        `[data-entry-id="${item.id}"] input`
+      );
+      card?.focus();
+    }, 35);
   };
 
   const updateEntry = <K extends EntryCollection, F extends keyof CVData[K][number]>(
@@ -296,8 +343,13 @@ export function CvEditorPanel({
     onUpdateField(key, setEntryParagraphText(cv, key, id, text)[key]);
   };
 
-  const addBullet = <K extends DescribableCollection>(key: K, id: string) => {
-    onUpdateField(key, addBulletItem(cv, key, id)[key]);
+  const addBullet = <K extends DescribableCollection>(
+    key: K,
+    id: string,
+    level: BulletLevel = 0,
+    afterIndex?: number
+  ) => {
+    onUpdateField(key, addBulletItem(cv, key, id, '', level, afterIndex)[key]);
   };
 
   const editBullet = <K extends DescribableCollection>(
@@ -307,6 +359,15 @@ export function CvEditorPanel({
     text: string
   ) => {
     onUpdateField(key, updateBulletItem(cv, key, id, bulletIndex, text)[key]);
+  };
+
+  const changeBulletIndent = <K extends DescribableCollection>(
+    key: K,
+    id: string,
+    bulletIndex: number,
+    level: BulletLevel
+  ) => {
+    onUpdateField(key, indentBulletItem(cv, key, id, bulletIndex, level)[key]);
   };
 
   const deleteBullet = <K extends DescribableCollection>(
@@ -326,6 +387,51 @@ export function CvEditorPanel({
     onUpdateField(key, moveBulletItem(cv, key, id, bulletIndex, direction)[key]);
   };
 
+  // Pointer-based drag-and-drop for mouse + touch screens
+  const handleHandlePointerDown = (
+    event: React.PointerEvent<HTMLButtonElement>,
+    sectionId: CvSection
+  ) => {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointerDragRef.current = { activeId: sectionId, pointerId: event.pointerId };
+    setDraggingSection(sectionId);
+    setDragOverSection(sectionId);
+  };
+
+  const handleHandlePointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const activeId = pointerDragRef.current.activeId;
+    if (!activeId) return;
+    const sectionNodes = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-reorderable-section]')
+    );
+    for (const node of sectionNodes) {
+      const targetId = node.dataset.reorderableSection as CvSection | undefined;
+      if (!targetId) continue;
+      const rect = node.getBoundingClientRect();
+      if (event.clientY >= rect.top && event.clientY <= rect.bottom) {
+        setDragOverSection(targetId);
+        if (targetId !== activeId) {
+          onReorderSections(activeId, targetId);
+        }
+        break;
+      }
+    }
+  };
+
+  const finishPointerDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (
+      pointerDragRef.current.pointerId !== null &&
+      event.currentTarget.hasPointerCapture(pointerDragRef.current.pointerId)
+    ) {
+      event.currentTarget.releasePointerCapture(pointerDragRef.current.pointerId);
+    }
+    pointerDragRef.current = { activeId: null, pointerId: null };
+    setDraggingSection(null);
+    setDragOverSection(null);
+  };
+
   const completenessChecks = [
     Boolean(cv.personal.name.trim()),
     Boolean(cv.personal.email.trim()),
@@ -343,19 +449,17 @@ export function CvEditorPanel({
 
   const getSectionBadge = (id: CvSection): string => {
     if (id === 'summary') return cv.summary.trim() ? 'Filled' : 'Empty';
-    if (id === 'experience') return `${cv.experience.length}`;
-    if (id === 'education') return `${cv.education.length}`;
     if (id === 'skills') return `${cv.skills.length}`;
+    if (id === 'education') return `${cv.education.length}`;
+    if (id === 'experience') return `${cv.experience.length}`;
     if (id === 'projects') return `${cv.projects.length}`;
     if (id === 'certifications') return `${cv.certifications.length}`;
     if (id === 'leadership') return `${(cv.leadership ?? []).length}`;
-    const filledCount = [
-      cv.additional.publications,
-      cv.additional.awards,
-      cv.additional.languages,
-      cv.additional.references
-    ].filter((val) => val.trim().length > 0).length;
-    return filledCount > 0 ? `${filledCount}` : 'Optional';
+    if (id === 'publications') {
+      const len = (cv.publications ?? []).length;
+      return len > 0 ? `${len}` : 'Optional';
+    }
+    return `${(cv.references ?? []).length}`;
   };
 
   const startBuildingNow = () => {
@@ -365,6 +469,86 @@ export function CvEditorPanel({
       document.querySelector<HTMLInputElement>('#edit-personal input')?.focus();
     }, 60);
   };
+
+  const createBlankExperience = () => ({
+    id: uid(),
+    title: '',
+    company: '',
+    employmentType: '',
+    location: '',
+    start: '',
+    end: '',
+    current: false,
+    descriptionFormat: 'bullets' as const,
+    bulletItems: [{ id: `b-${uid()}`, text: '', level: 0 as BulletLevel }],
+    bullets: [''],
+    description: ''
+  });
+
+  const createBlankEducation = () => ({
+    id: uid(),
+    degree: '',
+    institution: '',
+    location: '',
+    start: '',
+    end: '',
+    current: false,
+    grade: '',
+    description: ''
+  });
+
+  const createBlankProject = () => ({
+    id: uid(),
+    name: '',
+    type: 'Personal Project',
+    dates: '',
+    url: '',
+    shortDescription: '',
+    role: '',
+    technologies: '',
+    descriptionFormat: 'bullets' as const,
+    bulletItems: [{ id: `b-${uid()}`, text: '', level: 0 as BulletLevel }],
+    bullets: [''],
+    description: ''
+  });
+
+  const createBlankCertification = () => ({
+    id: uid(),
+    name: '',
+    issuer: '',
+    date: '',
+    url: ''
+  });
+
+  const createBlankLeadership = () => ({
+    id: uid(),
+    role: '',
+    organization: '',
+    location: '',
+    start: '',
+    end: '',
+    current: false,
+    description: ''
+  });
+
+  const createBlankPublication = () => ({
+    id: uid(),
+    title: '',
+    publicationType: '',
+    publisher: '',
+    date: '',
+    url: '',
+    description: ''
+  });
+
+  const createBlankReference = () => ({
+    id: uid(),
+    name: '',
+    title: '',
+    organization: '',
+    email: '',
+    phone: ''
+  });
 
   return (
     <aside className={`editor-panel ${mode === 'preview' ? 'mobile-hidden' : ''}`}>
@@ -398,8 +582,8 @@ export function CvEditorPanel({
               <div className="eyebrow">FREE ATS-FRIENDLY CV BUILDER</div>
               <h1>CV Content Editor</h1>
               <p>
-                Expand any section independently to edit your CV while watching the live A4
-                preview update.
+                Expand sections independently or drag the grip handle on any section to
+                rearrange your CV layout live.
               </p>
             </div>
             <button
@@ -427,9 +611,9 @@ export function CvEditorPanel({
                 </button>
               </div>
               <p>
-                Choose from three single-column ATS-friendly templates, preview multi-page A4
-                output live, and export selectable PDF or editable Word documents directly in
-                your browser.
+                Choose from three single-column ATS-friendly templates, drag sections into
+                your preferred order, and export selectable PDF or editable Word documents
+                directly in your browser.
               </p>
               <div className="public-intro-actions">
                 <button
@@ -448,8 +632,8 @@ export function CvEditorPanel({
                 </button>
               </div>
               <small className="privacy-inline-note">
-                <ShieldCheck size={12} /> Stored locally on this device only (not synced across
-                browsers or devices).
+                <ShieldCheck size={12} /> Stored locally on this device only (not synced
+                across browsers or devices).
               </small>
             </div>
           )}
@@ -487,9 +671,9 @@ export function CvEditorPanel({
               className={`jump-pill ${expandedSections.personal ? 'active' : ''}`}
               onClick={() => jumpToSection('personal')}
             >
-              1. Personal
+              Personal
             </button>
-            {orderedSections.map((id, idx) => (
+            {orderedSections.map((id) => (
               <button
                 key={id}
                 type="button"
@@ -498,24 +682,13 @@ export function CvEditorPanel({
                 }`}
                 onClick={() => jumpToSection(id)}
               >
-                {idx + 2}.{' '}
-                {id === 'leadership'
-                  ? 'Leadership'
-                  : id === 'additional'
-                    ? 'Additional'
-                    : id === 'summary'
-                      ? 'Summary'
-                      : id === 'experience'
-                        ? 'Experience'
-                        : id === 'skills'
-                          ? 'Skills'
-                          : SECTION_META[id].title}
+                {SECTION_META[id].shortTitle}
               </button>
             ))}
           </nav>
         </div>
 
-        {/* 1. Personal Information */}
+        {/* Fixed Top Header Card: Personal Information */}
         <section
           className={`accordion-section ${expandedSections.personal ? 'is-open' : ''}`}
           id="edit-personal"
@@ -531,9 +704,9 @@ export function CvEditorPanel({
                 <UserRound size={17} />
               </span>
               <span className="accordion-title-group">
-                <span className="accordion-title">1. Personal Information</span>
+                <span className="accordion-title">Personal Information</span>
                 <span className="accordion-subtitle">
-                  Name, headline, contact details, and profile links
+                  Candidate name, headline, phone, email, and profile links
                 </span>
               </span>
               {cv.personal.name.trim() && cv.personal.email.trim() && (
@@ -561,7 +734,7 @@ export function CvEditorPanel({
                   <input
                     aria-invalid={Boolean(errors.name)}
                     {...bindProfile('name')}
-                    placeholder="e.g. Maya Chen"
+                    placeholder="e.g. Maya Perera"
                   />
                 </label>
 
@@ -569,8 +742,13 @@ export function CvEditorPanel({
                   <span className="editor-field-label">Professional title</span>
                   <input
                     {...bindProfile('title')}
-                    placeholder="e.g. Software Developer | Mobile & Web"
+                    placeholder="e.g. Software Engineer | Mobile & Web Developer"
                   />
+                </label>
+
+                <label className="editor-field">
+                  <span className="editor-field-label">Phone number</span>
+                  <input {...bindProfile('phone')} placeholder="+94 71 234 5678" />
                 </label>
 
                 <label className="editor-field">
@@ -581,23 +759,18 @@ export function CvEditorPanel({
                     type="email"
                     aria-invalid={Boolean(errors.email)}
                     {...bindProfile('email')}
-                    placeholder="you@example.com"
+                    placeholder="maya.perera@example.com"
                   />
                 </label>
 
                 <label className="editor-field">
-                  <span className="editor-field-label">Phone number</span>
-                  <input {...bindProfile('phone')} placeholder="+1 (555) 014-2086" />
-                </label>
-
-                <label className="editor-field">
                   <span className="editor-field-label">Location</span>
-                  <input {...bindProfile('location')} placeholder="City, Country" />
+                  <input {...bindProfile('location')} placeholder="Colombo, Sri Lanka" />
                 </label>
 
                 <label className="editor-field">
                   <span className="editor-field-label">
-                    LinkedIn URL <small>Optional</small>
+                    LinkedIn URL <small>Optional — displays as &ldquo;LinkedIn&rdquo;</small>
                   </span>
                   <input
                     {...bindProfile('linkedin')}
@@ -607,26 +780,26 @@ export function CvEditorPanel({
 
                 <label className="editor-field">
                   <span className="editor-field-label">
-                    GitHub URL <small>Optional</small>
+                    Portfolio URL <small>Optional — displays as &ldquo;Portfolio&rdquo;</small>
+                  </span>
+                  <input
+                    {...bindProfile('portfolio')}
+                    placeholder="yourportfolio.example.com"
+                  />
+                </label>
+
+                <label className="editor-field">
+                  <span className="editor-field-label">
+                    GitHub URL <small>Optional — displays as &ldquo;GitHub&rdquo;</small>
                   </span>
                   <input {...bindProfile('github')} placeholder="github.com/your-handle" />
                 </label>
 
                 <label className="editor-field">
                   <span className="editor-field-label">
-                    Portfolio URL <small>Optional</small>
-                  </span>
-                  <input
-                    {...bindProfile('portfolio')}
-                    placeholder="your-portfolio.example"
-                  />
-                </label>
-
-                <label className="editor-field">
-                  <span className="editor-field-label">
                     Personal website <small>Optional</small>
                   </span>
-                  <input {...bindProfile('website')} placeholder="yourname.dev" />
+                  <input {...bindProfile('website')} placeholder="yourname.example.com" />
                 </label>
               </div>
 
@@ -640,23 +813,76 @@ export function CvEditorPanel({
           )}
         </section>
 
-        {/* 2–9. Reorderable & Hideable CV Sections */}
+        {/* Draggable & Reorderable Main CV Sections */}
         {orderedSections.map((id, sectionIdx) => {
           const meta = SECTION_META[id];
           const Icon = meta.icon;
           const isOpen = Boolean(expandedSections[id]);
           const isHidden = cv.hiddenSections.includes(id);
+          const isDragging = draggingSection === id;
+          const isDragOver = dragOverSection === id && draggingSection !== id;
           const badge = getSectionBadge(id);
 
           return (
             <section
               className={`accordion-section ${isOpen ? 'is-open' : ''} ${
                 isHidden ? 'is-hidden-section' : ''
+              } ${isDragging ? 'is-dragging' : ''} ${
+                isDragOver ? 'is-drop-target' : ''
               }`}
               id={`edit-${id}`}
               key={id}
+              data-reorderable-section={id}
+              onDragOver={(e) => {
+                if (!draggingSection) return;
+                e.preventDefault();
+                setDragOverSection(id);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (draggingSection && draggingSection !== id) {
+                  onReorderSections(draggingSection, id);
+                }
+                setDraggingSection(null);
+                setDragOverSection(null);
+              }}
             >
               <div className="accordion-header-row">
+                <button
+                  type="button"
+                  className="section-drag-handle"
+                  draggable
+                  aria-label={`Drag or use arrow keys to reorder ${meta.title}`}
+                  title={`Drag to reorder ${meta.title} (or press Up/Down arrows)`}
+                  onPointerDown={(e) => handleHandlePointerDown(e, id)}
+                  onPointerMove={handleHandlePointerMove}
+                  onPointerUp={finishPointerDrag}
+                  onPointerCancel={finishPointerDrag}
+                  onDragStart={(e) => {
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', id);
+                    setDraggingSection(id);
+                  }}
+                  onDragEnd={() => {
+                    setDraggingSection(null);
+                    setDragOverSection(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowUp' && sectionIdx > 0) {
+                      e.preventDefault();
+                      onMoveSection(id, -1);
+                    } else if (
+                      e.key === 'ArrowDown' &&
+                      sectionIdx < orderedSections.length - 1
+                    ) {
+                      e.preventDefault();
+                      onMoveSection(id, 1);
+                    }
+                  }}
+                >
+                  <GripVertical size={16} />
+                </button>
+
                 <button
                   type="button"
                   className="accordion-trigger"
@@ -667,9 +893,7 @@ export function CvEditorPanel({
                     <Icon size={17} />
                   </span>
                   <span className="accordion-title-group">
-                    <span className="accordion-title">
-                      {sectionIdx + 2}. {meta.title}
-                    </span>
+                    <span className="accordion-title">{meta.title}</span>
                     <span className="accordion-subtitle">{meta.subtitle}</span>
                   </span>
                   <span className={`section-pill ${isHidden ? 'hidden-pill' : ''}`}>
@@ -715,61 +939,256 @@ export function CvEditorPanel({
                 <div className="accordion-body">
                   {isHidden && (
                     <div className="hidden-section-banner">
-                      <span>This section is currently hidden from the CV preview and exports.</span>
+                      <span>
+                        This section is currently hidden from the CV preview and exports.
+                      </span>
                       <button type="button" onClick={() => onToggleSection(id)}>
                         Show section
                       </button>
                     </div>
                   )}
 
+                  {/* Personal Statement */}
                   {id === 'summary' && (
                     <div className="editor-fields-stack">
                       <TextAreaField
-                        label="Professional summary"
-                        hint="2–4 concise sentences highlighting your specialization, core stack, and strengths"
+                        label="Personal statement"
+                        hint="2–4 concise sentences summarising your engineering background, specialization, and core strengths"
                         value={cv.summary}
-                        rows={6}
+                        rows={5}
                         onChange={(value) => onUpdateField('summary', value.slice(0, 900))}
-                        placeholder="Write a clear overview of your engineering background, core technologies, and the value you bring to software teams."
+                        placeholder="Software Engineer and IT undergraduate with hands-on experience in mobile and full-stack web development…"
                       />
                       <div className="char-count">{cv.summary.length} / 900 characters</div>
                     </div>
                   )}
 
+                  {/* Technical and Soft Skills */}
+                  {id === 'skills' && (
+                    <div className="repeatable-list">
+                      {cv.skills.length === 0 && (
+                        <EmptyState
+                          icon={Code2}
+                          title="No skill categories added yet."
+                          description="Group your technical and soft skills into clear ATS-friendly rows such as Programming Languages, Mobile Development, Frontend, Databases, and Soft Skills."
+                          action="Add skill category"
+                          onAdd={() =>
+                            addEntry('skills', { id: uid(), name: '', skills: '' })
+                          }
+                        />
+                      )}
+
+                      {cv.skills.map((item, idx) => {
+                        const open = isEntryOpen(item.id, idx, cv.skills.length);
+                        const label = item.name || `Skill category ${idx + 1}`;
+                        return (
+                          <EntryCard
+                            key={item.id}
+                            entryId={item.id}
+                            index={idx}
+                            count={cv.skills.length}
+                            title={label}
+                            subtitle={item.skills}
+                            open={open}
+                            onToggle={() => toggleEntryOpen(item.id, open)}
+                            onMoveUp={() => moveEntry('skills', item.id, -1)}
+                            onMoveDown={() => moveEntry('skills', item.id, 1)}
+                            onRemove={() => removeEntry('skills', item.id, label)}
+                          >
+                            <div className="editor-fields-stack">
+                              <InputField
+                                label="Category name"
+                                value={item.name}
+                                onChange={(v) =>
+                                  updateEntry('skills', item.id, 'name', v)
+                                }
+                                placeholder="e.g. Programming Languages, Mobile Development, Soft Skills"
+                              />
+                              <SkillEditor
+                                value={item.skills}
+                                onChange={(v) =>
+                                  updateEntry('skills', item.id, 'skills', v)
+                                }
+                              />
+                            </div>
+                          </EntryCard>
+                        );
+                      })}
+
+                      {cv.skills.length > 0 && (
+                        <AddButton
+                          onClick={() =>
+                            addEntry('skills', { id: uid(), name: '', skills: '' })
+                          }
+                        >
+                          Add skill category
+                        </AddButton>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Education */}
+                  {id === 'education' && (
+                    <div className="repeatable-list">
+                      {cv.education.length === 0 && (
+                        <EmptyState
+                          icon={GraduationCap}
+                          title="No education entries added yet."
+                          description="Add each degree, diploma, or academic qualification as its own independent row."
+                          action="Add education"
+                          onAdd={() => addEntry('education', createBlankEducation())}
+                        />
+                      )}
+
+                      {cv.education.map((item, idx) => {
+                        const open = isEntryOpen(item.id, idx, cv.education.length);
+                        const label =
+                          item.degree || item.institution || `Qualification ${idx + 1}`;
+                        return (
+                          <EntryCard
+                            key={item.id}
+                            entryId={item.id}
+                            index={idx}
+                            count={cv.education.length}
+                            title={label}
+                            subtitle={
+                              item.degree && item.institution ? item.institution : ''
+                            }
+                            open={open}
+                            onToggle={() => toggleEntryOpen(item.id, open)}
+                            onMoveUp={() => moveEntry('education', item.id, -1)}
+                            onMoveDown={() => moveEntry('education', item.id, 1)}
+                            onRemove={() => removeEntry('education', item.id, label)}
+                          >
+                            <div className="editor-fields-stack">
+                              <InputField
+                                label="Degree or qualification"
+                                value={item.degree}
+                                onChange={(v) =>
+                                  updateEntry('education', item.id, 'degree', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry('education', createBlankEducation(), item.id)
+                                }
+                                placeholder="e.g. BSc (Hons) in Information Technology"
+                              />
+                              <InputField
+                                label="Institution"
+                                value={item.institution}
+                                onChange={(v) =>
+                                  updateEntry('education', item.id, 'institution', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry('education', createBlankEducation(), item.id)
+                                }
+                                placeholder="e.g. Sri Lanka Institute of Information Technology (SLIIT)"
+                              />
+                              <InputField
+                                label="Location"
+                                optional
+                                value={item.location}
+                                onChange={(v) =>
+                                  updateEntry('education', item.id, 'location', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry('education', createBlankEducation(), item.id)
+                                }
+                                placeholder="e.g. Malabe, Sri Lanka"
+                              />
+                              <div className="date-pair-stack">
+                                <InputField
+                                  label="Start date"
+                                  type="month"
+                                  value={item.start}
+                                  onChange={(v) =>
+                                    updateEntry('education', item.id, 'start', v)
+                                  }
+                                />
+                                <InputField
+                                  label="End / graduation date"
+                                  type="month"
+                                  disabled={Boolean(item.current)}
+                                  value={item.current ? '' : item.end}
+                                  onChange={(v) =>
+                                    updateEntry('education', item.id, 'end', v)
+                                  }
+                                />
+                              </div>
+                              <label className="editor-checkbox">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(item.current)}
+                                  onChange={(e) =>
+                                    updateEntry(
+                                      'education',
+                                      item.id,
+                                      'current',
+                                      e.target.checked
+                                    )
+                                  }
+                                />
+                                <span>Currently studying here (Present)</span>
+                              </label>
+                              <InputField
+                                label="Grade, CGPA, or honours"
+                                optional
+                                value={item.grade}
+                                onChange={(v) =>
+                                  updateEntry('education', item.id, 'grade', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry('education', createBlankEducation(), item.id)
+                                }
+                                placeholder="e.g. CGPA 3.68 / 4.00"
+                              />
+                              <TextAreaField
+                                label="Faculty or academic details"
+                                optional
+                                rows={3}
+                                value={item.description}
+                                onChange={(v) =>
+                                  updateEntry('education', item.id, 'description', v)
+                                }
+                                placeholder="e.g. Faculty of Computing — Specialising in Software Engineering"
+                              />
+                            </div>
+                          </EntryCard>
+                        );
+                      })}
+
+                      {cv.education.length > 0 && (
+                        <AddButton
+                          onClick={() => addEntry('education', createBlankEducation())}
+                        >
+                          Add education
+                        </AddButton>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Work Experience */}
                   {id === 'experience' && (
                     <div className="repeatable-list">
                       {cv.experience.length === 0 && (
                         <EmptyState
                           icon={BriefcaseBusiness}
                           title="No work experience added yet."
-                          description="Add internships, part-time, or full-time roles to highlight your engineering responsibilities and impact."
+                          description="Add internships, trainee roles, or full-time positions as separate entries."
                           action="Add work experience"
-                          onAdd={() =>
-                            addEntry('experience', {
-                              id: uid(),
-                              title: '',
-                              company: '',
-                              employmentType: '',
-                              location: '',
-                              start: '',
-                              end: '',
-                              current: false,
-                              descriptionFormat: 'bullets',
-                              bullets: [''],
-                              description: ''
-                            })
-                          }
+                          onAdd={() => addEntry('experience', createBlankExperience())}
                         />
                       )}
 
                       {cv.experience.map((item, idx) => {
                         const open = isEntryOpen(item.id, idx, cv.experience.length);
-                        const label = item.title || item.company || `Position ${idx + 1}`;
+                        const label =
+                          item.title || item.company || `Position ${idx + 1}`;
                         const sub =
                           item.title && item.company ? item.company : item.employmentType;
                         return (
                           <EntryCard
                             key={item.id}
+                            entryId={item.id}
                             index={idx}
                             count={cv.experience.length}
                             title={label}
@@ -795,7 +1214,7 @@ export function CvEditorPanel({
                                 onChange={(v) =>
                                   updateEntry('experience', item.id, 'company', v)
                                 }
-                                placeholder="e.g. Cedar Labs (Pvt) Ltd"
+                                placeholder="e.g. LankaTech Solutions (Pvt) Ltd"
                               />
                               <InputField
                                 label="Employment type"
@@ -813,7 +1232,7 @@ export function CvEditorPanel({
                                 onChange={(v) =>
                                   updateEntry('experience', item.id, 'location', v)
                                 }
-                                placeholder="City, Country or Remote"
+                                placeholder="e.g. Colombo, Sri Lanka"
                               />
                               <div className="date-pair-stack">
                                 <InputField
@@ -852,16 +1271,23 @@ export function CvEditorPanel({
                               <DescriptionEditor
                                 label="Responsibilities and achievements"
                                 format={item.descriptionFormat ?? 'bullets'}
+                                bulletItems={item.bulletItems}
                                 bullets={item.bullets}
                                 description={item.description}
+                                allowNesting={true}
                                 bulletPlaceholder="Describe features delivered, APIs integrated, workflows improved, or team collaboration…"
                                 paragraphPlaceholder="Summarise your role, responsibilities, and engineering contributions as a clear paragraph…"
                                 onFormatChange={(fmt) =>
                                   changeEntryFormat('experience', item.id, fmt)
                                 }
-                                onAddBullet={() => addBullet('experience', item.id)}
+                                onAddBullet={(lvl, afterIdx) =>
+                                  addBullet('experience', item.id, lvl, afterIdx)
+                                }
                                 onUpdateBullet={(bIdx, text) =>
                                   editBullet('experience', item.id, bIdx, text)
+                                }
+                                onIndentBullet={(bIdx, lvl) =>
+                                  changeBulletIndent('experience', item.id, bIdx, lvl)
                                 }
                                 onRemoveBullet={(bIdx) =>
                                   deleteBullet('experience', item.id, bIdx)
@@ -880,21 +1306,7 @@ export function CvEditorPanel({
 
                       {cv.experience.length > 0 && (
                         <AddButton
-                          onClick={() =>
-                            addEntry('experience', {
-                              id: uid(),
-                              title: '',
-                              company: '',
-                              employmentType: '',
-                              location: '',
-                              start: '',
-                              end: '',
-                              current: false,
-                              descriptionFormat: 'bullets',
-                              bullets: [''],
-                              description: ''
-                            })
-                          }
+                          onClick={() => addEntry('experience', createBlankExperience())}
                         >
                           Add work experience
                         </AddButton>
@@ -902,230 +1314,27 @@ export function CvEditorPanel({
                     </div>
                   )}
 
-                  {id === 'education' && (
-                    <div className="repeatable-list">
-                      {cv.education.length === 0 && (
-                        <EmptyState
-                          icon={GraduationCap}
-                          title="No education entries added yet."
-                          description="Add degrees, diplomas, or academic programmes relevant to your target role."
-                          action="Add education"
-                          onAdd={() =>
-                            addEntry('education', {
-                              id: uid(),
-                              degree: '',
-                              institution: '',
-                              location: '',
-                              start: '',
-                              end: '',
-                              grade: '',
-                              description: ''
-                            })
-                          }
-                        />
-                      )}
-
-                      {cv.education.map((item, idx) => {
-                        const open = isEntryOpen(item.id, idx, cv.education.length);
-                        const label =
-                          item.degree || item.institution || `Qualification ${idx + 1}`;
-                        return (
-                          <EntryCard
-                            key={item.id}
-                            index={idx}
-                            count={cv.education.length}
-                            title={label}
-                            subtitle={item.degree && item.institution ? item.institution : ''}
-                            open={open}
-                            onToggle={() => toggleEntryOpen(item.id, open)}
-                            onMoveUp={() => moveEntry('education', item.id, -1)}
-                            onMoveDown={() => moveEntry('education', item.id, 1)}
-                            onRemove={() => removeEntry('education', item.id, label)}
-                          >
-                            <div className="editor-fields-stack">
-                              <InputField
-                                label="Degree or qualification"
-                                value={item.degree}
-                                onChange={(v) =>
-                                  updateEntry('education', item.id, 'degree', v)
-                                }
-                                placeholder="e.g. BSc (Hons) in Information Technology – Software Engineering"
-                              />
-                              <InputField
-                                label="Institution"
-                                value={item.institution}
-                                onChange={(v) =>
-                                  updateEntry('education', item.id, 'institution', v)
-                                }
-                                placeholder="University or college name"
-                              />
-                              <InputField
-                                label="Location"
-                                optional
-                                value={item.location}
-                                onChange={(v) =>
-                                  updateEntry('education', item.id, 'location', v)
-                                }
-                                placeholder="City, Country"
-                              />
-                              <div className="date-pair-stack">
-                                <InputField
-                                  label="Start date"
-                                  type="month"
-                                  value={item.start}
-                                  onChange={(v) =>
-                                    updateEntry('education', item.id, 'start', v)
-                                  }
-                                />
-                                <InputField
-                                  label="End / expected date"
-                                  type="month"
-                                  value={item.end}
-                                  onChange={(v) =>
-                                    updateEntry('education', item.id, 'end', v)
-                                  }
-                                />
-                              </div>
-                              <InputField
-                                label="Grade, GPA, or honours"
-                                optional
-                                value={item.grade}
-                                onChange={(v) =>
-                                  updateEntry('education', item.id, 'grade', v)
-                                }
-                                placeholder="e.g. CGPA 3.7 / Dean's List"
-                              />
-                              <TextAreaField
-                                label="Additional academic details"
-                                optional
-                                rows={4}
-                                value={item.description}
-                                onChange={(v) =>
-                                  updateEntry('education', item.id, 'description', v)
-                                }
-                                placeholder="Relevant coursework, specialization, thesis, or academic distinction…"
-                              />
-                            </div>
-                          </EntryCard>
-                        );
-                      })}
-
-                      {cv.education.length > 0 && (
-                        <AddButton
-                          onClick={() =>
-                            addEntry('education', {
-                              id: uid(),
-                              degree: '',
-                              institution: '',
-                              location: '',
-                              start: '',
-                              end: '',
-                              grade: '',
-                              description: ''
-                            })
-                          }
-                        >
-                          Add education
-                        </AddButton>
-                      )}
-                    </div>
-                  )}
-
-                  {id === 'skills' && (
-                    <div className="repeatable-list">
-                      {cv.skills.length === 0 && (
-                        <EmptyState
-                          icon={Code2}
-                          title="No skill categories added yet."
-                          description="Organise your skills into clear ATS-friendly categories such as Mobile, Frontend, Backend, Databases, and Soft Skills."
-                          action="Add skill category"
-                          onAdd={() =>
-                            addEntry('skills', { id: uid(), name: '', skills: '' })
-                          }
-                        />
-                      )}
-
-                      {cv.skills.map((item, idx) => {
-                        const open = isEntryOpen(item.id, idx, cv.skills.length);
-                        const label = item.name || `Skill category ${idx + 1}`;
-                        return (
-                          <EntryCard
-                            key={item.id}
-                            index={idx}
-                            count={cv.skills.length}
-                            title={label}
-                            subtitle={item.skills}
-                            open={open}
-                            onToggle={() => toggleEntryOpen(item.id, open)}
-                            onMoveUp={() => moveEntry('skills', item.id, -1)}
-                            onMoveDown={() => moveEntry('skills', item.id, 1)}
-                            onRemove={() => removeEntry('skills', item.id, label)}
-                          >
-                            <div className="editor-fields-stack">
-                              <InputField
-                                label="Category name"
-                                value={item.name}
-                                onChange={(v) =>
-                                  updateEntry('skills', item.id, 'name', v)
-                                }
-                                placeholder="e.g. Mobile Development, Frontend, Databases, Soft Skills"
-                              />
-                              <SkillEditor
-                                value={item.skills}
-                                onChange={(v) =>
-                                  updateEntry('skills', item.id, 'skills', v)
-                                }
-                              />
-                            </div>
-                          </EntryCard>
-                        );
-                      })}
-
-                      {cv.skills.length > 0 && (
-                        <AddButton
-                          onClick={() =>
-                            addEntry('skills', { id: uid(), name: '', skills: '' })
-                          }
-                        >
-                          Add skill category
-                        </AddButton>
-                      )}
-                    </div>
-                  )}
-
+                  {/* Projects — Redesigned to match Leena_Jilain_SE(6).pdf */}
                   {id === 'projects' && (
                     <div className="repeatable-list">
                       {cv.projects.length === 0 && (
                         <EmptyState
                           icon={FolderGit2}
                           title="No projects added yet."
-                          description="Showcase mobile, web, full-stack, or academic projects with your role, technologies, and outcomes."
+                          description="Add projects with automatic one-row headings (Project Name | Category | Duration | GitHub), short descriptions, role, technologies, and nested bullets."
                           action="Add project"
-                          onAdd={() =>
-                            addEntry('projects', {
-                              id: uid(),
-                              name: '',
-                              type: '',
-                              organization: '',
-                              role: '',
-                              dates: '',
-                              descriptionFormat: 'bullets',
-                              bullets: [''],
-                              description: '',
-                              technologies: '',
-                              url: ''
-                            })
-                          }
+                          onAdd={() => addEntry('projects', createBlankProject())}
                         />
                       )}
 
                       {cv.projects.map((item, idx) => {
                         const open = isEntryOpen(item.id, idx, cv.projects.length);
                         const label = item.name || `Project ${idx + 1}`;
-                        const sub = [item.type, item.role].filter(Boolean).join(' · ');
+                        const sub = [item.type, item.dates].filter(Boolean).join(' | ');
                         return (
                           <EntryCard
                             key={item.id}
+                            entryId={item.id}
                             index={idx}
                             count={cv.projects.length}
                             title={label}
@@ -1137,85 +1346,112 @@ export function CvEditorPanel({
                             onRemove={() => removeEntry('projects', item.id, label)}
                           >
                             <div className="editor-fields-stack">
+                              <div className="project-heading-preview-note">
+                                Automatically formatted on one CV row:{' '}
+                                <strong>
+                                  {[
+                                    item.name.trim() || 'Project Name',
+                                    item.type.trim() || 'Category',
+                                    item.dates.trim() || 'Year',
+                                    item.url.trim() ? 'GitHub' : ''
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' | ')}
+                                </strong>
+                              </div>
+
                               <InputField
-                                label="Project title"
+                                label="Project Name"
                                 value={item.name}
                                 onChange={(v) =>
                                   updateEntry('projects', item.id, 'name', v)
                                 }
-                                placeholder="e.g. Study Planner"
+                                placeholder="e.g. TaskFlow – Task Management App"
                               />
-                              <InputField
-                                label="Project category / type"
+
+                              <ProjectCategoryField
                                 value={item.type}
                                 onChange={(v) =>
                                   updateEntry('projects', item.id, 'type', v)
                                 }
-                                placeholder="e.g. Personal Project, Industry Project, Academic Project"
                               />
+
                               <InputField
-                                label="Organization"
-                                optional
-                                value={item.organization ?? ''}
-                                onChange={(v) =>
-                                  updateEntry('projects', item.id, 'organization', v)
-                                }
-                                placeholder="Company, university, or client (if applicable)"
-                              />
-                              <InputField
-                                label="Start date / completion date"
+                                label="Duration / Year"
                                 value={item.dates}
                                 onChange={(v) =>
                                   updateEntry('projects', item.id, 'dates', v)
                                 }
-                                placeholder="e.g. Jan 2025 – Mar 2025 or 2025"
+                                placeholder="e.g. 2025 or Jan 2025 – Jun 2025"
                               />
+
                               <InputField
-                                label="GitHub URL or project URL"
+                                label="GitHub URL / Project URL"
                                 optional
+                                hint='Displays cleanly as the clickable word "GitHub" on the project heading row'
                                 value={item.url}
                                 onChange={(v) =>
                                   updateEntry('projects', item.id, 'url', v)
                                 }
-                                placeholder="github.com/your-handle/project-repo"
+                                placeholder="https://github.com/your-handle/repository"
                               />
+
+                              <TextAreaField
+                                label="Short Project Description"
+                                hint="Displayed as a normal paragraph directly below the project heading (not a bullet point)"
+                                rows={3}
+                                value={item.shortDescription ?? ''}
+                                onChange={(v) =>
+                                  updateEntry(
+                                    'projects',
+                                    item.id,
+                                    'shortDescription',
+                                    v
+                                  )
+                                }
+                                placeholder="e.g. Developed a cross-platform mobile commerce and inventory management application using Flutter and Firebase."
+                              />
+
                               <InputField
                                 label="Role"
+                                hint='Displayed on its own line (e.g. "Role: Mobile Developer")'
                                 value={item.role}
                                 onChange={(v) =>
                                   updateEntry('projects', item.id, 'role', v)
                                 }
                                 placeholder="e.g. Mobile Developer, Full-Stack Developer"
                               />
+
                               <InputField
                                 label="Technologies"
+                                hint='Displayed on its own line (e.g. "Technologies: Flutter, Dart, Firebase")'
                                 value={item.technologies}
                                 onChange={(v) =>
                                   updateEntry('projects', item.id, 'technologies', v)
                                 }
-                                placeholder="e.g. React, TypeScript, Node.js, PostgreSQL"
+                                placeholder="e.g. Flutter, Dart, React, Next.js, PostgreSQL"
                               />
+
                               <DescriptionEditor
-                                label="Project description"
-                                format={
-                                  item.descriptionFormat ??
-                                  ((Array.isArray(item.bullets) &&
-                                    item.bullets.filter((b) => b.trim()).length > 1) ||
-                                  item.description.split(/\r?\n+/).filter(Boolean)
-                                    .length > 1
-                                    ? 'bullets'
-                                    : 'paragraph')
-                                }
+                                label="Responsibilities / Contributions"
+                                format={item.descriptionFormat ?? 'bullets'}
+                                bulletItems={item.bulletItems}
                                 bullets={item.bullets}
                                 description={item.description}
-                                bulletPlaceholder="Describe a feature implemented, architectural decision, or testing outcome…"
-                                paragraphPlaceholder="Describe the project objective, your role, and what you implemented in normal paragraph prose…"
+                                allowNesting={true}
+                                bulletPlaceholder="Describe a feature implemented, workflow built, or test verification outcome…"
+                                paragraphPlaceholder="Write your project contributions as a clean paragraph without bullet markers…"
                                 onFormatChange={(fmt) =>
                                   changeEntryFormat('projects', item.id, fmt)
                                 }
-                                onAddBullet={() => addBullet('projects', item.id)}
+                                onAddBullet={(lvl, afterIdx) =>
+                                  addBullet('projects', item.id, lvl, afterIdx)
+                                }
                                 onUpdateBullet={(bIdx, text) =>
                                   editBullet('projects', item.id, bIdx, text)
+                                }
+                                onIndentBullet={(bIdx, lvl) =>
+                                  changeBulletIndent('projects', item.id, bIdx, lvl)
                                 }
                                 onRemoveBullet={(bIdx) =>
                                   deleteBullet('projects', item.id, bIdx)
@@ -1234,21 +1470,7 @@ export function CvEditorPanel({
 
                       {cv.projects.length > 0 && (
                         <AddButton
-                          onClick={() =>
-                            addEntry('projects', {
-                              id: uid(),
-                              name: '',
-                              type: '',
-                              organization: '',
-                              role: '',
-                              dates: '',
-                              descriptionFormat: 'bullets',
-                              bullets: [''],
-                              description: '',
-                              technologies: '',
-                              url: ''
-                            })
-                          }
+                          onClick={() => addEntry('projects', createBlankProject())}
                         >
                           Add project
                         </AddButton>
@@ -1256,32 +1478,32 @@ export function CvEditorPanel({
                     </div>
                   )}
 
+                  {/* Certifications */}
                   {id === 'certifications' && (
                     <div className="repeatable-list">
                       {cv.certifications.length === 0 && (
                         <EmptyState
                           icon={Award}
                           title="No certifications added yet."
-                          description="Add verified courses, technical credentials, and the organisations that issued them."
+                          description="Add each certificate on its own separate row with issuing organisation and optional credential URL."
                           action="Add certification"
                           onAdd={() =>
-                            addEntry('certifications', {
-                              id: uid(),
-                              name: '',
-                              issuer: '',
-                              date: '',
-                              url: ''
-                            })
+                            addEntry('certifications', createBlankCertification())
                           }
                         />
                       )}
 
                       {cv.certifications.map((item, idx) => {
-                        const open = isEntryOpen(item.id, idx, cv.certifications.length);
+                        const open = isEntryOpen(
+                          item.id,
+                          idx,
+                          cv.certifications.length
+                        );
                         const label = item.name || `Certification ${idx + 1}`;
                         return (
                           <EntryCard
                             key={item.id}
+                            entryId={item.id}
                             index={idx}
                             count={cv.certifications.length}
                             title={label}
@@ -1299,7 +1521,14 @@ export function CvEditorPanel({
                                 onChange={(v) =>
                                   updateEntry('certifications', item.id, 'name', v)
                                 }
-                                placeholder="e.g. Cloud Fundamentals Certificate"
+                                onEnterAdd={() =>
+                                  addEntry(
+                                    'certifications',
+                                    createBlankCertification(),
+                                    item.id
+                                  )
+                                }
+                                placeholder="e.g. AWS SimuLearn: Cloud Computing Solutions"
                               />
                               <InputField
                                 label="Issuing organisation"
@@ -1307,7 +1536,14 @@ export function CvEditorPanel({
                                 onChange={(v) =>
                                   updateEntry('certifications', item.id, 'issuer', v)
                                 }
-                                placeholder="e.g. AWS, Coursera, University…"
+                                onEnterAdd={() =>
+                                  addEntry(
+                                    'certifications',
+                                    createBlankCertification(),
+                                    item.id
+                                  )
+                                }
+                                placeholder="e.g. AWS Academy, Microsoft Learn, Coursera"
                               />
                               <InputField
                                 label="Issue date"
@@ -1321,9 +1557,17 @@ export function CvEditorPanel({
                               <InputField
                                 label="Credential URL"
                                 optional
+                                hint="Press Enter to create another certification entry"
                                 value={item.url}
                                 onChange={(v) =>
                                   updateEntry('certifications', item.id, 'url', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry(
+                                    'certifications',
+                                    createBlankCertification(),
+                                    item.id
+                                  )
                                 }
                                 placeholder="https://…"
                               />
@@ -1335,13 +1579,7 @@ export function CvEditorPanel({
                       {cv.certifications.length > 0 && (
                         <AddButton
                           onClick={() =>
-                            addEntry('certifications', {
-                              id: uid(),
-                              name: '',
-                              issuer: '',
-                              date: '',
-                              url: ''
-                            })
+                            addEntry('certifications', createBlankCertification())
                           }
                         >
                           Add certification
@@ -1350,26 +1588,16 @@ export function CvEditorPanel({
                     </div>
                   )}
 
+                  {/* Leadership & Extracurricular Activities */}
                   {id === 'leadership' && (
                     <div className="repeatable-list">
                       {(cv.leadership ?? []).length === 0 && (
                         <EmptyState
                           icon={Users}
                           title="No leadership or extracurricular entries yet."
-                          description="Highlight campus clubs, committee roles, mentoring, hackathons, or community volunteering."
-                          action="Add leadership role"
-                          onAdd={() =>
-                            addEntry('leadership', {
-                              id: uid(),
-                              role: '',
-                              organization: '',
-                              location: '',
-                              start: '',
-                              end: '',
-                              current: false,
-                              description: ''
-                            })
-                          }
+                          description="Add each position (e.g. Treasurer, Committee Member, IEEE Member) as its own separate entry row."
+                          action="Add leadership entry"
+                          onAdd={() => addEntry('leadership', createBlankLeadership())}
                         />
                       )}
 
@@ -1380,10 +1608,11 @@ export function CvEditorPanel({
                           (cv.leadership ?? []).length
                         );
                         const label =
-                          item.role || item.organization || `Activity ${idx + 1}`;
+                          item.role || item.organization || `Leadership ${idx + 1}`;
                         return (
                           <EntryCard
                             key={item.id}
+                            entryId={item.id}
                             index={idx}
                             count={(cv.leadership ?? []).length}
                             title={label}
@@ -1398,20 +1627,26 @@ export function CvEditorPanel({
                           >
                             <div className="editor-fields-stack">
                               <InputField
-                                label="Role or position"
+                                label="Position / Role"
                                 value={item.role}
                                 onChange={(v) =>
                                   updateEntry('leadership', item.id, 'role', v)
                                 }
-                                placeholder="e.g. Treasurer, Technical Lead, Volunteer Developer"
+                                onEnterAdd={() =>
+                                  addEntry('leadership', createBlankLeadership(), item.id)
+                                }
+                                placeholder="e.g. Treasurer, Coordinator of Editorial Team, Member"
                               />
                               <InputField
-                                label="Organization or community"
+                                label="Organization / Club"
                                 value={item.organization}
                                 onChange={(v) =>
                                   updateEntry('leadership', item.id, 'organization', v)
                                 }
-                                placeholder="e.g. Campus Computing Society"
+                                onEnterAdd={() =>
+                                  addEntry('leadership', createBlankLeadership(), item.id)
+                                }
+                                placeholder="e.g. IEEE Student Branch of SLIIT"
                               />
                               <InputField
                                 label="Location"
@@ -1420,7 +1655,10 @@ export function CvEditorPanel({
                                 onChange={(v) =>
                                   updateEntry('leadership', item.id, 'location', v)
                                 }
-                                placeholder="City, Country"
+                                onEnterAdd={() =>
+                                  addEntry('leadership', createBlankLeadership(), item.id)
+                                }
+                                placeholder="e.g. Malabe, Sri Lanka"
                               />
                               <div className="date-pair-stack">
                                 <InputField
@@ -1454,17 +1692,17 @@ export function CvEditorPanel({
                                     )
                                   }
                                 />
-                                <span>Currently active in this role</span>
+                                <span>Currently active in this position</span>
                               </label>
                               <TextAreaField
-                                label="Contributions and highlights"
+                                label="Optional details"
                                 optional
-                                rows={4}
+                                rows={2}
                                 value={item.description}
                                 onChange={(v) =>
                                   updateEntry('leadership', item.id, 'description', v)
                                 }
-                                placeholder="Events organised, budgets or teams coordinated, or community outcomes…"
+                                placeholder="Optional details about events or initiatives (leave blank for a clean one-line row)"
                               />
                             </div>
                           </EntryCard>
@@ -1473,73 +1711,272 @@ export function CvEditorPanel({
 
                       {(cv.leadership ?? []).length > 0 && (
                         <AddButton
-                          onClick={() =>
-                            addEntry('leadership', {
-                              id: uid(),
-                              role: '',
-                              organization: '',
-                              location: '',
-                              start: '',
-                              end: '',
-                              current: false,
-                              description: ''
-                            })
-                          }
+                          onClick={() => addEntry('leadership', createBlankLeadership())}
                         >
-                          Add leadership role
+                          Add leadership entry
                         </AddButton>
                       )}
                     </div>
                   )}
 
-                  {id === 'additional' && (
-                    <div className="editor-fields-stack">
-                      <TextAreaField
-                        label="Languages"
-                        optional
-                        rows={3}
-                        value={cv.additional.languages}
-                        onChange={(v) =>
-                          onUpdateField('additional', { ...cv.additional, languages: v })
-                        }
-                        placeholder="e.g. English (Fluent), Mandarin (Conversational)"
-                      />
-                      <TextAreaField
-                        label="Awards & achievements"
-                        optional
-                        rows={3}
-                        value={cv.additional.awards}
-                        onChange={(v) =>
-                          onUpdateField('additional', { ...cv.additional, awards: v })
-                        }
-                        placeholder="Hackathon placements, scholarships, or professional recognition…"
-                      />
-                      <TextAreaField
-                        label="Publications"
-                        optional
-                        rows={3}
-                        value={cv.additional.publications}
-                        onChange={(v) =>
-                          onUpdateField('additional', {
-                            ...cv.additional,
-                            publications: v
-                          })
-                        }
-                        placeholder="Articles, conference papers, or technical talks…"
-                      />
-                      <TextAreaField
-                        label="References"
-                        optional
-                        rows={4}
-                        value={cv.additional.references}
-                        onChange={(v) =>
-                          onUpdateField('additional', {
-                            ...cv.additional,
-                            references: v
-                          })
-                        }
-                        placeholder='Enter referee names, titles, and contact details, or "Available upon request".'
-                      />
+                  {/* Research & Publications (Optional — hidden automatically when empty) */}
+                  {id === 'publications' && (
+                    <div className="repeatable-list">
+                      {(cv.publications ?? []).length === 0 && (
+                        <EmptyState
+                          icon={BookOpen}
+                          title="No research or publications added."
+                          description="This optional section stays hidden from your CV when empty. Add papers, symposium research, or articles here."
+                          action="Add publication"
+                          onAdd={() =>
+                            addEntry('publications', createBlankPublication())
+                          }
+                        />
+                      )}
+
+                      {(cv.publications ?? []).map((item, idx) => {
+                        const open = isEntryOpen(
+                          item.id,
+                          idx,
+                          (cv.publications ?? []).length
+                        );
+                        const label = item.title || `Publication ${idx + 1}`;
+                        return (
+                          <EntryCard
+                            key={item.id}
+                            entryId={item.id}
+                            index={idx}
+                            count={(cv.publications ?? []).length}
+                            title={label}
+                            subtitle={
+                              [item.publicationType, item.publisher]
+                                .filter(Boolean)
+                                .join(' · ')
+                            }
+                            open={open}
+                            onToggle={() => toggleEntryOpen(item.id, open)}
+                            onMoveUp={() => moveEntry('publications', item.id, -1)}
+                            onMoveDown={() => moveEntry('publications', item.id, 1)}
+                            onRemove={() => removeEntry('publications', item.id, label)}
+                          >
+                            <div className="editor-fields-stack">
+                              <InputField
+                                label="Research / Publication Title"
+                                value={item.title}
+                                onChange={(v) =>
+                                  updateEntry('publications', item.id, 'title', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry(
+                                    'publications',
+                                    createBlankPublication(),
+                                    item.id
+                                  )
+                                }
+                                placeholder="e.g. Offline-First Synchronization Patterns for Mobile Retail Applications"
+                              />
+                              <InputField
+                                label="Publication Type"
+                                optional
+                                value={item.publicationType}
+                                onChange={(v) =>
+                                  updateEntry(
+                                    'publications',
+                                    item.id,
+                                    'publicationType',
+                                    v
+                                  )
+                                }
+                                onEnterAdd={() =>
+                                  addEntry(
+                                    'publications',
+                                    createBlankPublication(),
+                                    item.id
+                                  )
+                                }
+                                placeholder="e.g. Conference Paper, Journal Article, Symposium Paper"
+                              />
+                              <InputField
+                                label="Organization / Publisher"
+                                optional
+                                value={item.publisher}
+                                onChange={(v) =>
+                                  updateEntry('publications', item.id, 'publisher', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry(
+                                    'publications',
+                                    createBlankPublication(),
+                                    item.id
+                                  )
+                                }
+                                placeholder="e.g. IEEE / Faculty Research Symposium"
+                              />
+                              <InputField
+                                label="Publication Date"
+                                type="month"
+                                optional
+                                value={item.date}
+                                onChange={(v) =>
+                                  updateEntry('publications', item.id, 'date', v)
+                                }
+                              />
+                              <InputField
+                                label="URL / DOI"
+                                optional
+                                hint='Displays cleanly as a short clickable "View Publication" link'
+                                value={item.url}
+                                onChange={(v) =>
+                                  updateEntry('publications', item.id, 'url', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry(
+                                    'publications',
+                                    createBlankPublication(),
+                                    item.id
+                                  )
+                                }
+                                placeholder="https://doi.org/… or publication URL"
+                              />
+                              <TextAreaField
+                                label="Short Description"
+                                optional
+                                rows={3}
+                                value={item.description}
+                                onChange={(v) =>
+                                  updateEntry('publications', item.id, 'description', v)
+                                }
+                                placeholder="Brief summary of the research objective or findings…"
+                              />
+                            </div>
+                          </EntryCard>
+                        );
+                      })}
+
+                      {(cv.publications ?? []).length > 0 && (
+                        <AddButton
+                          onClick={() =>
+                            addEntry('publications', createBlankPublication())
+                          }
+                        >
+                          Add publication
+                        </AddButton>
+                      )}
+                    </div>
+                  )}
+
+                  {/* References (Dedicated structured section) */}
+                  {id === 'references' && (
+                    <div className="repeatable-list">
+                      {(cv.references ?? []).length === 0 && (
+                        <EmptyState
+                          icon={ContactRound}
+                          title="No references added yet."
+                          description="Add academic or professional referees as separate structured entries. Empty sections are hidden automatically."
+                          action="Add reference"
+                          onAdd={() => addEntry('references', createBlankReference())}
+                        />
+                      )}
+
+                      {(cv.references ?? []).map((item, idx) => {
+                        const open = isEntryOpen(
+                          item.id,
+                          idx,
+                          (cv.references ?? []).length
+                        );
+                        const label = item.name || `Reference ${idx + 1}`;
+                        const sub = [item.title, item.organization]
+                          .filter(Boolean)
+                          .join(' · ');
+                        return (
+                          <EntryCard
+                            key={item.id}
+                            entryId={item.id}
+                            index={idx}
+                            count={(cv.references ?? []).length}
+                            title={label}
+                            subtitle={sub}
+                            open={open}
+                            onToggle={() => toggleEntryOpen(item.id, open)}
+                            onMoveUp={() => moveEntry('references', item.id, -1)}
+                            onMoveDown={() => moveEntry('references', item.id, 1)}
+                            onRemove={() => removeEntry('references', item.id, label)}
+                          >
+                            <div className="editor-fields-stack">
+                              <InputField
+                                label="Full Name"
+                                requiredBadge
+                                value={item.name}
+                                onChange={(v) =>
+                                  updateEntry('references', item.id, 'name', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry('references', createBlankReference(), item.id)
+                                }
+                                placeholder="e.g. Dr. Nimal Jayawardena"
+                              />
+                              <InputField
+                                label="Job Title / Designation"
+                                optional
+                                value={item.title}
+                                onChange={(v) =>
+                                  updateEntry('references', item.id, 'title', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry('references', createBlankReference(), item.id)
+                                }
+                                placeholder="e.g. Senior Lecturer / Engineering Lead"
+                              />
+                              <InputField
+                                label="Organization"
+                                optional
+                                value={item.organization}
+                                onChange={(v) =>
+                                  updateEntry('references', item.id, 'organization', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry('references', createBlankReference(), item.id)
+                                }
+                                placeholder="e.g. Department of IT, Faculty of Computing, SLIIT"
+                              />
+                              <InputField
+                                label="Email Address"
+                                type="email"
+                                optional
+                                value={item.email}
+                                onChange={(v) =>
+                                  updateEntry('references', item.id, 'email', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry('references', createBlankReference(), item.id)
+                                }
+                                placeholder="referee@example.com"
+                              />
+                              <InputField
+                                label="Phone Number"
+                                optional
+                                hint="Press Enter to create another reference entry"
+                                value={item.phone}
+                                onChange={(v) =>
+                                  updateEntry('references', item.id, 'phone', v)
+                                }
+                                onEnterAdd={() =>
+                                  addEntry('references', createBlankReference(), item.id)
+                                }
+                                placeholder="+94 71 987 6543"
+                              />
+                            </div>
+                          </EntryCard>
+                        );
+                      })}
+
+                      {(cv.references ?? []).length > 0 && (
+                        <AddButton
+                          onClick={() => addEntry('references', createBlankReference())}
+                        >
+                          Add reference
+                        </AddButton>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1561,34 +1998,109 @@ export function CvEditorPanel({
   );
 }
 
+function ProjectCategoryField({
+  value,
+  onChange
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const isPreset = (PROJECT_CATEGORIES as readonly string[]).includes(value);
+  const [customActive, setCustomActive] = useState(!isPreset && value.trim().length > 0);
+
+  useEffect(() => {
+    if (!isPreset && value.trim().length > 0) {
+      setCustomActive(true);
+    }
+  }, [isPreset, value]);
+
+  const selectValue = customActive ? '__custom__' : isPreset ? value : '';
+
+  return (
+    <div className="editor-field">
+      <label className="editor-field-inner">
+        <span className="editor-field-label">Project Category</span>
+        <select
+          className="editor-select"
+          aria-label="Project Category"
+          value={selectValue}
+          onChange={(e) => {
+            const chosen = e.target.value;
+            if (chosen === '__custom__') {
+              setCustomActive(true);
+              if (isPreset) onChange('');
+            } else {
+              setCustomActive(false);
+              onChange(chosen);
+            }
+          }}
+        >
+          <option value="">Select a category…</option>
+          {PROJECT_CATEGORIES.map((category) => (
+            <option key={category} value={category}>
+              {category}
+            </option>
+          ))}
+          <option value="__custom__">Custom category…</option>
+        </select>
+      </label>
+
+      {customActive && (
+        <input
+          type="text"
+          aria-label="Custom project category"
+          value={value}
+          placeholder="Enter custom category (e.g. Open Source Project, Client Project)"
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+    </div>
+  );
+}
+
 function InputField({
   label,
   value,
   onChange,
+  onEnterAdd,
   placeholder = '',
   type = 'text',
   optional = false,
-  disabled = false
+  requiredBadge = false,
+  disabled = false,
+  hint
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  onEnterAdd?: () => void;
   placeholder?: string;
   type?: string;
   optional?: boolean;
+  requiredBadge?: boolean;
   disabled?: boolean;
+  hint?: string;
 }) {
   return (
     <label className={`editor-field ${disabled ? 'is-disabled' : ''}`}>
       <span className="editor-field-label">
-        {label} {optional && <small>Optional</small>}
+        {label}
+        {requiredBadge && <b className="required-mark">Required</b>}
+        {optional && <small>Optional</small>}
       </span>
+      {hint && <span className="editor-field-hint">{hint}</span>}
       <input
         type={type}
         value={value}
         disabled={disabled}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && onEnterAdd && type !== 'month') {
+            e.preventDefault();
+            onEnterAdd();
+          }
+        }}
       />
     </label>
   );
@@ -1628,6 +2140,7 @@ function TextAreaField({
 }
 
 function EntryCard({
+  entryId,
   title,
   subtitle,
   open,
@@ -1639,6 +2152,7 @@ function EntryCard({
   count,
   children
 }: {
+  entryId: string;
   title: string;
   subtitle?: string;
   open: boolean;
@@ -1651,7 +2165,10 @@ function EntryCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className={`repeatable-entry-card ${open ? 'is-open' : ''}`}>
+    <div
+      className={`repeatable-entry-card ${open ? 'is-open' : ''}`}
+      data-entry-id={entryId}
+    >
       <div className="repeatable-entry-head">
         <button
           type="button"
@@ -1792,7 +2309,7 @@ function SkillEditor({
         <input
           aria-label="Add a skill"
           value={draft}
-          placeholder="Type a skill (e.g. TypeScript) and press Enter"
+          placeholder="Type a skill (e.g. Flutter) and press Enter"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ',') {

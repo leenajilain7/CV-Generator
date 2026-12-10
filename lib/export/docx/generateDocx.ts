@@ -8,7 +8,6 @@ import {
   Packer,
   PageNumber,
   Paragraph,
-  TabStopType,
   TextRun,
   UnderlineType,
   type ParagraphChild
@@ -16,7 +15,9 @@ import {
 import type { CVData, CvCustomization } from '../../../types/cv';
 import {
   buildDocumentData,
+  type ExportLink,
   type ExportOptions,
+  type NormalizedBullet,
   type NormalizedCvDocument
 } from '../shared/documentData';
 import { buildExportFilename } from '../shared/formatting';
@@ -45,15 +46,7 @@ function buildHeaderParagraphs(
   const hasTitle = Boolean(docData.header.title);
   const hasContacts = docData.header.contacts.length > 0;
 
-  const headerBottomBorder = {
-    bottom: {
-      style: BorderStyle.SINGLE,
-      size: styles.headerBorderSizeEighths,
-      color: styles.headerBorderColorHex,
-      space: styles.headerPaddingBottomPt
-    }
-  };
-
+  // No header bottom divider — flows naturally into first section
   paragraphs.push(
     new Paragraph({
       heading: HeadingLevel.HEADING_1,
@@ -62,7 +55,6 @@ function buildHeaderParagraphs(
         before: 0,
         after: hasTitle || hasContacts ? 40 : styles.headerAfterTwip
       },
-      border: !hasTitle && !hasContacts ? headerBottomBorder : undefined,
       children: [
         new TextRun({
           text: cleanXml(docData.header.name),
@@ -83,7 +75,6 @@ function buildHeaderParagraphs(
           before: 0,
           after: hasContacts ? styles.titleAfterTwip : styles.headerAfterTwip
         },
-        border: !hasContacts ? headerBottomBorder : undefined,
         children: [
           new TextRun({
             text: cleanXml(docData.header.title),
@@ -105,7 +96,7 @@ function buildHeaderParagraphs(
       if (contactChildren.length > 0 && idx > 0) {
         contactChildren.push(
           new TextRun({
-            text: ' · ',
+            text: ' | ',
             font: styles.fontFamily,
             size: styles.contactHalfPt,
             color: styles.colors.accentHex
@@ -121,7 +112,10 @@ function buildHeaderParagraphs(
                 text: label,
                 font: styles.fontFamily,
                 size: styles.contactHalfPt,
-                color: styles.colors.primaryHex
+                color: styles.colors.primaryHex,
+                underline: contact.href.startsWith('http')
+                  ? { type: UnderlineType.SINGLE, color: styles.colors.accentHex }
+                  : undefined
               })
             ]
           })
@@ -146,7 +140,6 @@ function buildHeaderParagraphs(
           after: styles.headerAfterTwip,
           line: styles.lineRule240
         },
-        border: headerBottomBorder,
         children: contactChildren
       })
     );
@@ -155,18 +148,19 @@ function buildHeaderParagraphs(
   return paragraphs;
 }
 
-function buildEntryHeaderParagraph(
-  heading: string,
-  dateText: string,
+function buildOneLineHeadingParagraph(
+  headingText: string,
+  link: ExportLink | undefined,
   keepNext: boolean,
   afterTwip: number,
   styles: DocxResolvedStyles
 ): Paragraph {
   const children: ParagraphChild[] = [];
-  if (heading) {
+  const safeHeading = cleanXml(headingText);
+  if (safeHeading) {
     children.push(
       new TextRun({
-        text: cleanXml(heading),
+        text: safeHeading,
         font: styles.fontFamily,
         size: styles.bodyHalfPt,
         bold: true,
@@ -174,13 +168,31 @@ function buildEntryHeaderParagraph(
       })
     );
   }
-  if (dateText) {
+  if (link) {
+    if (children.length > 0) {
+      children.push(
+        new TextRun({
+          text: ' | ',
+          font: styles.fontFamily,
+          size: styles.bodyHalfPt,
+          bold: true,
+          color: styles.colors.primaryHex
+        })
+      );
+    }
     children.push(
-      new TextRun({
-        text: `${heading ? '\t' : ''}${cleanXml(dateText)}`,
-        font: styles.fontFamily,
-        size: styles.metaHalfPt,
-        color: styles.colors.primaryHex
+      new ExternalHyperlink({
+        link: link.href,
+        children: [
+          new TextRun({
+            text: cleanXml(link.label),
+            font: styles.fontFamily,
+            size: styles.bodyHalfPt,
+            bold: true,
+            color: styles.colors.primaryHex,
+            underline: { type: UnderlineType.SINGLE, color: styles.colors.accentHex }
+          })
+        ]
       })
     );
   }
@@ -188,18 +200,72 @@ function buildEntryHeaderParagraph(
   return new Paragraph({
     keepNext,
     keepLines: true,
-    tabStops: [
-      {
-        type: TabStopType.RIGHT,
-        position: styles.contentWidthTwip
-      }
-    ],
     spacing: {
       before: 0,
       after: afterTwip,
       line: styles.lineRule240
     },
     children
+  });
+}
+
+function buildLabeledLineParagraph(
+  label: string,
+  value: string,
+  keepNext: boolean,
+  afterTwip: number,
+  styles: DocxResolvedStyles
+): Paragraph {
+  return new Paragraph({
+    keepNext,
+    keepLines: true,
+    spacing: {
+      before: 0,
+      after: afterTwip,
+      line: styles.lineRule240
+    },
+    children: [
+      new TextRun({
+        text: `${cleanXml(label)}: `,
+        font: styles.fontFamily,
+        size: styles.bodyHalfPt,
+        bold: true,
+        color: styles.colors.primaryHex
+      }),
+      new TextRun({
+        text: cleanXml(value),
+        font: styles.fontFamily,
+        size: styles.bodyHalfPt,
+        color: styles.colors.primaryHex
+      })
+    ]
+  });
+}
+
+function buildNestedBulletParagraphs(
+  bulletItems: NormalizedBullet[],
+  entryEndAfter: number,
+  styles: DocxResolvedStyles
+): Paragraph[] {
+  return bulletItems.map((bulletItem, idx) => {
+    const isLast = idx === bulletItems.length - 1;
+    return new Paragraph({
+      bullet: { level: bulletItem.level },
+      keepLines: true,
+      spacing: {
+        before: 0,
+        after: isLast ? entryEndAfter : styles.bulletAfterTwip,
+        line: styles.lineRule240
+      },
+      children: [
+        new TextRun({
+          text: cleanXml(bulletItem.text),
+          font: styles.fontFamily,
+          size: styles.bodyHalfPt,
+          color: styles.colors.primaryHex
+        })
+      ]
+    });
   });
 }
 
@@ -260,19 +326,92 @@ function buildSectionParagraphs(
           })
         );
       });
+    } else if (section.id === 'skills') {
+      section.items.forEach((item, itemIdx) => {
+        const isLast = itemIdx === section.items.length - 1;
+        paragraphs.push(
+          buildLabeledLineParagraph(
+            item.category,
+            item.skills,
+            false,
+            isLast ? 0 : 40,
+            styles
+          )
+        );
+      });
+    } else if (section.id === 'education') {
+      section.items.forEach((item, itemIdx) => {
+        const isLastEntry = itemIdx === section.items.length - 1;
+        const entryEndAfter = isLastEntry ? 0 : styles.entryAfterTwip;
+        const hasMeta = Boolean(item.meta);
+        const hasDesc = item.descriptionLines.length > 0;
+
+        paragraphs.push(
+          buildOneLineHeadingParagraph(
+            item.heading,
+            undefined,
+            hasMeta || hasDesc,
+            hasMeta || hasDesc ? 20 : entryEndAfter,
+            styles
+          )
+        );
+
+        if (hasMeta) {
+          paragraphs.push(
+            new Paragraph({
+              keepNext: hasDesc,
+              spacing: {
+                before: 0,
+                after: hasDesc ? 25 : entryEndAfter,
+                line: styles.lineRule240
+              },
+              children: [
+                new TextRun({
+                  text: cleanXml(item.meta),
+                  font: styles.fontFamily,
+                  size: styles.metaHalfPt,
+                  color: styles.colors.primaryHex
+                })
+              ]
+            })
+          );
+        }
+
+        item.descriptionLines.forEach((line, lineIdx) => {
+          const isLastLine = lineIdx === item.descriptionLines.length - 1;
+          paragraphs.push(
+            new Paragraph({
+              spacing: {
+                before: 0,
+                after: isLastLine ? entryEndAfter : 25,
+                line: styles.lineRule240
+              },
+              children: [
+                new TextRun({
+                  text: cleanXml(line),
+                  font: styles.fontFamily,
+                  size: styles.bodyHalfPt,
+                  color: styles.colors.primaryHex
+                })
+              ]
+            })
+          );
+        });
+      });
     } else if (section.id === 'experience') {
       section.items.forEach((item, itemIdx) => {
         const isLastEntry = itemIdx === section.items.length - 1;
         const entryEndAfter = isLastEntry ? 0 : styles.entryAfterTwip;
         const hasMeta = Boolean(item.meta);
         const isParagraphMode = item.descriptionFormat === 'paragraph';
-        const bodyItems = isParagraphMode ? item.paragraphs : item.bullets;
-        const hasBody = bodyItems.length > 0;
+        const hasBody = isParagraphMode
+          ? item.paragraphs.length > 0
+          : item.bulletItems.length > 0;
 
         paragraphs.push(
-          buildEntryHeaderParagraph(
+          buildOneLineHeadingParagraph(
             item.heading,
-            item.dateRange,
+            undefined,
             hasMeta || hasBody,
             hasMeta || hasBody ? 20 : entryEndAfter,
             styles
@@ -293,7 +432,6 @@ function buildSectionParagraphs(
                   text: cleanXml(item.meta),
                   font: styles.fontFamily,
                   size: styles.metaHalfPt,
-                  italics: true,
                   color: styles.colors.primaryHex
                 })
               ]
@@ -301,209 +439,72 @@ function buildSectionParagraphs(
           );
         }
 
-        bodyItems.forEach((text, textIdx) => {
-          const isLastItem = textIdx === bodyItems.length - 1;
-          paragraphs.push(
-            new Paragraph({
-              bullet: isParagraphMode ? undefined : { level: 0 },
-              keepLines: true,
-              spacing: {
-                before: 0,
-                after: isLastItem ? entryEndAfter : styles.bulletAfterTwip,
-                line: styles.lineRule240
-              },
-              children: [
-                new TextRun({
-                  text: cleanXml(text),
-                  font: styles.fontFamily,
-                  size: styles.bodyHalfPt,
-                  color: styles.colors.primaryHex
-                })
-              ]
-            })
-          );
-        });
-      });
-    } else if (section.id === 'education') {
-      section.items.forEach((item, itemIdx) => {
-        const isLastEntry = itemIdx === section.items.length - 1;
-        const entryEndAfter = isLastEntry ? 0 : styles.entryAfterTwip;
-        const hasMeta = Boolean(item.meta);
-        const hasDesc = item.descriptionLines.length > 0;
-
-        paragraphs.push(
-          buildEntryHeaderParagraph(
-            item.heading,
-            item.dateRange,
-            hasMeta || hasDesc,
-            hasMeta || hasDesc ? 20 : entryEndAfter,
-            styles
-          )
-        );
-
-        if (hasMeta) {
-          paragraphs.push(
-            new Paragraph({
-              keepNext: hasDesc,
-              spacing: {
-                before: 0,
-                after: hasDesc ? 30 : entryEndAfter,
-                line: styles.lineRule240
-              },
-              children: [
-                new TextRun({
-                  text: cleanXml(item.meta),
-                  font: styles.fontFamily,
-                  size: styles.metaHalfPt,
-                  italics: true,
-                  color: styles.colors.primaryHex
-                })
-              ]
-            })
-          );
-        }
-
-        item.descriptionLines.forEach((line, lineIdx) => {
-          const isLastLine = lineIdx === item.descriptionLines.length - 1;
-          paragraphs.push(
-            new Paragraph({
-              spacing: {
-                before: 0,
-                after: isLastLine ? entryEndAfter : 30,
-                line: styles.lineRule240
-              },
-              children: [
-                new TextRun({
-                  text: cleanXml(line),
-                  font: styles.fontFamily,
-                  size: styles.bodyHalfPt,
-                  color: styles.colors.primaryHex
-                })
-              ]
-            })
-          );
-        });
-      });
-    } else if (section.id === 'skills') {
-      section.items.forEach((item, itemIdx) => {
-        const isLast = itemIdx === section.items.length - 1;
-        paragraphs.push(
-          new Paragraph({
-            spacing: {
-              before: 0,
-              after: isLast ? 0 : 40,
-              line: styles.lineRule240
-            },
-            children: [
-              new TextRun({
-                text: `${cleanXml(item.category)}: `,
-                font: styles.fontFamily,
-                size: styles.bodyHalfPt,
-                bold: true,
-                color: styles.colors.primaryHex
-              }),
-              new TextRun({
-                text: cleanXml(item.skills),
-                font: styles.fontFamily,
-                size: styles.bodyHalfPt,
-                color: styles.colors.primaryHex
+        if (isParagraphMode) {
+          item.paragraphs.forEach((text, textIdx) => {
+            const isLast = textIdx === item.paragraphs.length - 1;
+            paragraphs.push(
+              new Paragraph({
+                keepLines: true,
+                spacing: {
+                  before: 0,
+                  after: isLast ? entryEndAfter : styles.bulletAfterTwip,
+                  line: styles.lineRule240
+                },
+                children: [
+                  new TextRun({
+                    text: cleanXml(text),
+                    font: styles.fontFamily,
+                    size: styles.bodyHalfPt,
+                    color: styles.colors.primaryHex
+                  })
+                ]
               })
-            ]
-          })
-        );
+            );
+          });
+        } else {
+          paragraphs.push(
+            ...buildNestedBulletParagraphs(item.bulletItems, entryEndAfter, styles)
+          );
+        }
       });
     } else if (section.id === 'projects') {
       section.items.forEach((item, itemIdx) => {
         const isLastEntry = itemIdx === section.items.length - 1;
         const entryEndAfter = isLastEntry ? 0 : styles.entryAfterTwip;
-        const hasMeta = Boolean(item.meta);
-        const hasLink = Boolean(item.link);
         const isParagraphMode = item.descriptionFormat === 'paragraph';
-        const bodyItems = isParagraphMode ? item.paragraphs : item.bullets;
-        const hasBody = bodyItems.length > 0;
-        const hasTech = Boolean(item.technologies);
-        const hasMoreAfterHeader = hasMeta || hasLink || hasBody || hasTech;
+        const hasBody = isParagraphMode
+          ? item.paragraphs.length > 0
+          : item.bulletItems.length > 0;
+        const hasShort = item.shortDescriptionParagraphs.length > 0;
+        const hasRole = Boolean(item.roleLine);
+        const hasTech = Boolean(item.technologiesLine);
+        const hasAfterHeading = hasShort || hasRole || hasTech || hasBody;
 
         paragraphs.push(
-          buildEntryHeaderParagraph(
-            item.heading,
-            item.dateRange,
-            hasMoreAfterHeader,
-            hasMoreAfterHeader ? 20 : entryEndAfter,
+          buildOneLineHeadingParagraph(
+            item.headingText,
+            item.link,
+            hasAfterHeading,
+            hasAfterHeading ? 20 : entryEndAfter,
             styles
           )
         );
 
-        if (hasMeta) {
-          const more = hasLink || hasBody || hasTech;
+        item.shortDescriptionParagraphs.forEach((para, idx) => {
+          const isLastShort = idx === item.shortDescriptionParagraphs.length - 1;
+          const moreAfterShort = !isLastShort || hasRole || hasTech || hasBody;
           paragraphs.push(
             new Paragraph({
-              keepNext: more,
-              spacing: {
-                before: 0,
-                after: more ? 25 : entryEndAfter,
-                line: styles.lineRule240
-              },
-              children: [
-                new TextRun({
-                  text: cleanXml(item.meta),
-                  font: styles.fontFamily,
-                  size: styles.metaHalfPt,
-                  italics: true,
-                  color: styles.colors.primaryHex
-                })
-              ]
-            })
-          );
-        }
-
-        if (item.link) {
-          const more = hasBody || hasTech;
-          paragraphs.push(
-            new Paragraph({
-              keepNext: more,
-              spacing: {
-                before: 0,
-                after: more ? 30 : entryEndAfter,
-                line: styles.lineRule240
-              },
-              children: [
-                new ExternalHyperlink({
-                  link: item.link.href,
-                  children: [
-                    new TextRun({
-                      text: cleanXml(item.link.label),
-                      font: styles.fontFamily,
-                      size: styles.metaHalfPt,
-                      color: styles.colors.primaryHex,
-                      underline: { type: UnderlineType.SINGLE, color: styles.colors.accentHex }
-                    })
-                  ]
-                })
-              ]
-            })
-          );
-        }
-
-        bodyItems.forEach((text, textIdx) => {
-          const isLastItem = textIdx === bodyItems.length - 1;
-          const after = isLastItem
-            ? hasTech
-              ? 30
-              : entryEndAfter
-            : styles.bulletAfterTwip;
-          paragraphs.push(
-            new Paragraph({
-              bullet: isParagraphMode ? undefined : { level: 0 },
+              keepNext: moreAfterShort,
               keepLines: true,
               spacing: {
                 before: 0,
-                after,
+                after: moreAfterShort ? 20 : entryEndAfter,
                 line: styles.lineRule240
               },
               children: [
                 new TextRun({
-                  text: cleanXml(text),
+                  text: cleanXml(para),
                   font: styles.fontFamily,
                   size: styles.bodyHalfPt,
                   color: styles.colors.primaryHex
@@ -513,82 +514,85 @@ function buildSectionParagraphs(
           );
         });
 
+        if (hasRole) {
+          const moreAfterRole = hasTech || hasBody;
+          paragraphs.push(
+            buildLabeledLineParagraph(
+              'Role',
+              item.roleLine,
+              moreAfterRole,
+              moreAfterRole ? 20 : entryEndAfter,
+              styles
+            )
+          );
+        }
+
         if (hasTech) {
           paragraphs.push(
-            new Paragraph({
-              spacing: {
-                before: 0,
-                after: entryEndAfter,
-                line: styles.lineRule240
-              },
-              children: [
-                new TextRun({
-                  text: cleanXml(item.technologies),
-                  font: styles.fontFamily,
-                  size: styles.metaHalfPt,
-                  italics: true,
-                  color: styles.colors.primaryHex
-                })
-              ]
-            })
+            buildLabeledLineParagraph(
+              'Technologies',
+              item.technologiesLine,
+              hasBody,
+              hasBody ? 30 : entryEndAfter,
+              styles
+            )
+          );
+        }
+
+        if (isParagraphMode) {
+          item.paragraphs.forEach((text, textIdx) => {
+            const isLast = textIdx === item.paragraphs.length - 1;
+            paragraphs.push(
+              new Paragraph({
+                keepLines: true,
+                spacing: {
+                  before: 0,
+                  after: isLast ? entryEndAfter : styles.bulletAfterTwip,
+                  line: styles.lineRule240
+                },
+                children: [
+                  new TextRun({
+                    text: cleanXml(text),
+                    font: styles.fontFamily,
+                    size: styles.bodyHalfPt,
+                    color: styles.colors.primaryHex
+                  })
+                ]
+              })
+            );
+          });
+        } else {
+          paragraphs.push(
+            ...buildNestedBulletParagraphs(item.bulletItems, entryEndAfter, styles)
           );
         }
       });
     } else if (section.id === 'certifications') {
       section.items.forEach((item, itemIdx) => {
         const isLastEntry = itemIdx === section.items.length - 1;
-        const entryEndAfter = isLastEntry ? 0 : styles.entryAfterTwip;
-        const hasLink = Boolean(item.link);
-
         paragraphs.push(
-          buildEntryHeaderParagraph(
-            item.heading,
-            item.date,
-            hasLink,
-            hasLink ? 20 : entryEndAfter,
+          buildOneLineHeadingParagraph(
+            item.headingText,
+            item.link,
+            false,
+            isLastEntry ? 0 : 40,
             styles
           )
         );
-
-        if (item.link) {
-          paragraphs.push(
-            new Paragraph({
-              spacing: {
-                before: 0,
-                after: entryEndAfter,
-                line: styles.lineRule240
-              },
-              children: [
-                new ExternalHyperlink({
-                  link: item.link.href,
-                  children: [
-                    new TextRun({
-                      text: cleanXml(item.link.label),
-                      font: styles.fontFamily,
-                      size: styles.metaHalfPt,
-                      color: styles.colors.primaryHex,
-                      underline: { type: UnderlineType.SINGLE, color: styles.colors.accentHex }
-                    })
-                  ]
-                })
-              ]
-            })
-          );
-        }
       });
     } else if (section.id === 'leadership') {
       section.items.forEach((item, itemIdx) => {
         const isLastEntry = itemIdx === section.items.length - 1;
-        const entryEndAfter = isLastEntry ? 0 : styles.entryAfterTwip;
+        const entryEndAfter = isLastEntry ? 0 : 45;
         const hasMeta = Boolean(item.meta);
         const hasDesc = item.descriptionLines.length > 0;
 
         paragraphs.push(
-          buildEntryHeaderParagraph(
-            item.heading,
-            item.dateRange,
+          buildOneLineHeadingParagraph(
+            item.headingText,
+            undefined,
             hasMeta || hasDesc,
-            hasMeta || hasDesc ? 20 : entryEndAfter,
+            hasMeta || hasDesc ? 15 : entryEndAfter,
             styles
           )
         );
@@ -599,7 +603,7 @@ function buildSectionParagraphs(
               keepNext: hasDesc,
               spacing: {
                 before: 0,
-                after: hasDesc ? 30 : entryEndAfter,
+                after: hasDesc ? 15 : entryEndAfter,
                 line: styles.lineRule240
               },
               children: [
@@ -607,7 +611,6 @@ function buildSectionParagraphs(
                   text: cleanXml(item.meta),
                   font: styles.fontFamily,
                   size: styles.metaHalfPt,
-                  italics: true,
                   color: styles.colors.primaryHex
                 })
               ]
@@ -621,7 +624,7 @@ function buildSectionParagraphs(
             new Paragraph({
               spacing: {
                 before: 0,
-                after: isLastLine ? entryEndAfter : 30,
+                after: isLastLine ? entryEndAfter : 20,
                 line: styles.lineRule240
               },
               children: [
@@ -636,33 +639,178 @@ function buildSectionParagraphs(
           );
         });
       });
-    } else if (section.id === 'additional') {
+    } else if (section.id === 'publications') {
       section.items.forEach((item, itemIdx) => {
-        const isLast = itemIdx === section.items.length - 1;
+        const isLastEntry = itemIdx === section.items.length - 1;
+        const entryEndAfter = isLastEntry ? 0 : styles.entryAfterTwip;
+        const hasDesc = item.descriptionLines.length > 0;
+
         paragraphs.push(
-          new Paragraph({
-            spacing: {
-              before: 0,
-              after: isLast ? 0 : 40,
-              line: styles.lineRule240
-            },
-            children: [
-              new TextRun({
-                text: `${cleanXml(item.label)}: `,
-                font: styles.fontFamily,
-                size: styles.bodyHalfPt,
-                bold: true,
-                color: styles.colors.primaryHex
-              }),
-              new TextRun({
-                text: cleanXml(item.value),
-                font: styles.fontFamily,
-                size: styles.bodyHalfPt,
-                color: styles.colors.primaryHex
-              })
-            ]
-          })
+          buildOneLineHeadingParagraph(
+            item.headingText,
+            item.link,
+            hasDesc,
+            hasDesc ? 20 : entryEndAfter,
+            styles
+          )
         );
+
+        item.descriptionLines.forEach((line, lineIdx) => {
+          const isLastLine = lineIdx === item.descriptionLines.length - 1;
+          paragraphs.push(
+            new Paragraph({
+              spacing: {
+                before: 0,
+                after: isLastLine ? entryEndAfter : 25,
+                line: styles.lineRule240
+              },
+              children: [
+                new TextRun({
+                  text: cleanXml(line),
+                  font: styles.fontFamily,
+                  size: styles.bodyHalfPt,
+                  color: styles.colors.primaryHex
+                })
+              ]
+            })
+          );
+        });
+      });
+    } else if (section.id === 'references') {
+      section.items.forEach((item, itemIdx) => {
+        const isLastEntry = itemIdx === section.items.length - 1;
+        const entryEndAfter = isLastEntry ? 0 : styles.entryAfterTwip;
+        const detailCount = [
+          Boolean(item.title),
+          Boolean(item.organization),
+          Boolean(item.email),
+          Boolean(item.phone)
+        ].filter(Boolean).length;
+        let remaining = detailCount;
+
+        paragraphs.push(
+          buildOneLineHeadingParagraph(
+            item.name,
+            undefined,
+            remaining > 0,
+            remaining > 0 ? 15 : entryEndAfter,
+            styles
+          )
+        );
+
+        if (item.title) {
+          remaining -= 1;
+          paragraphs.push(
+            new Paragraph({
+              keepNext: remaining > 0,
+              spacing: {
+                before: 0,
+                after: remaining > 0 ? 15 : entryEndAfter,
+                line: styles.lineRule240
+              },
+              children: [
+                new TextRun({
+                  text: cleanXml(item.title),
+                  font: styles.fontFamily,
+                  size: styles.bodyHalfPt,
+                  color: styles.colors.primaryHex
+                })
+              ]
+            })
+          );
+        }
+
+        if (item.organization) {
+          remaining -= 1;
+          paragraphs.push(
+            new Paragraph({
+              keepNext: remaining > 0,
+              spacing: {
+                before: 0,
+                after: remaining > 0 ? 15 : entryEndAfter,
+                line: styles.lineRule240
+              },
+              children: [
+                new TextRun({
+                  text: cleanXml(item.organization),
+                  font: styles.fontFamily,
+                  size: styles.bodyHalfPt,
+                  color: styles.colors.primaryHex
+                })
+              ]
+            })
+          );
+        }
+
+        if (item.email) {
+          remaining -= 1;
+          paragraphs.push(
+            new Paragraph({
+              keepNext: remaining > 0,
+              spacing: {
+                before: 0,
+                after: remaining > 0 ? 15 : entryEndAfter,
+                line: styles.lineRule240
+              },
+              children: [
+                new TextRun({
+                  text: 'Email: ',
+                  font: styles.fontFamily,
+                  size: styles.bodyHalfPt,
+                  bold: true,
+                  color: styles.colors.primaryHex
+                }),
+                new ExternalHyperlink({
+                  link: item.email.href,
+                  children: [
+                    new TextRun({
+                      text: cleanXml(item.email.label),
+                      font: styles.fontFamily,
+                      size: styles.bodyHalfPt,
+                      color: styles.colors.primaryHex,
+                      underline: {
+                        type: UnderlineType.SINGLE,
+                        color: styles.colors.accentHex
+                      }
+                    })
+                  ]
+                })
+              ]
+            })
+          );
+        }
+
+        if (item.phone) {
+          paragraphs.push(
+            new Paragraph({
+              spacing: {
+                before: 0,
+                after: entryEndAfter,
+                line: styles.lineRule240
+              },
+              children: [
+                new TextRun({
+                  text: 'Phone: ',
+                  font: styles.fontFamily,
+                  size: styles.bodyHalfPt,
+                  bold: true,
+                  color: styles.colors.primaryHex
+                }),
+                new ExternalHyperlink({
+                  link: item.phone.href,
+                  children: [
+                    new TextRun({
+                      text: cleanXml(item.phone.label),
+                      font: styles.fontFamily,
+                      size: styles.bodyHalfPt,
+                      color: styles.colors.primaryHex
+                    })
+                  ]
+                })
+              ]
+            })
+          );
+        }
       });
     }
   });
