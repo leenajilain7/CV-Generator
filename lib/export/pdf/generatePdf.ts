@@ -398,7 +398,7 @@ function buildHeaderItems(
   const items: LayoutItem[] = [];
   const { margin, contentWidth, headerAlign } = styles;
 
-  // 1. Candidate Name (24–28 pt Bold, Primary colour)
+  // 1. Candidate Name (24–28 pt Bold, Accent colour)
   const nameLines = wrapLines(
     docData.header.name,
     fonts.bold,
@@ -422,13 +422,13 @@ function buildHeaderItems(
           y: baselineY,
           size: styles.nameSize,
           font: fonts.bold,
-          color: toRgb(styles.colors.primary)
+          color: toRgb(styles.colors.accent)
         });
       }
     });
   }
 
-  // 2. Professional Title (Primary colour)
+  // 2. Professional Title (Accent colour)
   if (docData.header.title) {
     items.push(makeSpacerItem(2));
     const titleLines = wrapLines(
@@ -454,7 +454,7 @@ function buildHeaderItems(
             y: baselineY,
             size: styles.titleSize,
             font: fonts.bold,
-            color: toRgb(styles.colors.primary)
+            color: toRgb(styles.colors.accent)
           });
         }
       });
@@ -546,7 +546,7 @@ function buildHeaderItems(
               y: baselineY,
               size: styles.contactSize,
               font: fonts.regular,
-              color: toRgb(styles.colors.primary)
+              color: toRgb(styles.colors.accent)
             });
             if (item.href) {
               if (item.href.startsWith('http')) {
@@ -612,7 +612,7 @@ function buildSectionHeadingItems(
           y: baselineY,
           size: styles.headingSize,
           font: fonts.bold,
-          color: toRgb(styles.colors.primary)
+          color: toRgb(styles.colors.accent)
         });
         if (isLast) {
           const ruleY = baselineY - styles.sectionRulePadding - 1;

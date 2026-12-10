@@ -59,8 +59,8 @@ export function TemplateSelector({
             <span className="eyebrow">DOCUMENT STYLE</span>
             <h2 id="template-dialog-title">Choose a template</h2>
             <p>
-              All templates use the same primary heading/body colour, accent section
-              dividers, and header without a bottom divider.
+              All templates apply your Accent colour to header identity, section headings,
+              and dividers, and your Primary colour to all body content.
             </p>
           </div>
           <button

@@ -41,12 +41,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .resume-page{padding:var(--cv-margin,16mm);background:#fff;color:var(--cv-primary,#242333);font-family:var(--cv-font-family,Inter,Arial,Helvetica,sans-serif);font-size:var(--cv-body-size,10pt);line-height:var(--cv-line-spacing,1.45)}
 .resume-measure{padding:var(--cv-margin,16mm);background:#fff;color:var(--cv-primary,#242333);font-family:var(--cv-font-family,Inter,Arial,Helvetica,sans-serif);font-size:var(--cv-body-size,10pt);line-height:var(--cv-line-spacing,1.45)}
 .resume-header{border-bottom:1px solid var(--cv-accent,#7657D8)}
-.resume-header h1{font-size:var(--cv-name-size,26pt);font-weight:700;color:var(--cv-primary,#242333)}
-.resume-title{font-size:var(--cv-body-size,10pt);font-weight:600;color:var(--cv-primary,#242333)}
-.resume-contact{font-size:var(--cv-body-size,10pt);color:var(--cv-primary,#242333)}
+.resume-header h1{font-size:var(--cv-name-size,26pt);font-weight:700;color:var(--cv-accent,#7657D8)}
+.resume-title{font-size:var(--cv-body-size,10pt);font-weight:600;color:var(--cv-accent,#7657D8)}
+.resume-contact{font-size:var(--cv-body-size,10pt);color:var(--cv-accent,#7657D8)}
 .resume-contact b{color:var(--cv-accent,#7657D8);font-weight:700}
 .resume-section{margin-bottom:var(--cv-section-spacing,11px)}
-.resume-section h2{font-size:11pt;font-weight:700;text-transform:uppercase;color:var(--cv-primary,#242333);border-bottom:1px solid var(--cv-accent,#7657D8);margin-bottom:var(--cv-heading-spacing,7px)}
+.resume-section h2{font-size:11pt;font-weight:700;text-transform:uppercase;color:var(--cv-accent,#7657D8);border-bottom:1px solid var(--cv-accent,#7657D8);margin-bottom:var(--cv-heading-spacing,7px)}
 .resume-entry{margin-bottom:var(--cv-entry-spacing,8px);font-size:var(--cv-body-size,10pt);color:var(--cv-primary,#242333)}
 .resume-entry ul{list-style-type:disc;padding-left:16px;margin:4px 0 0}
 .resume-entry li{margin-bottom:2px;padding-left:1px}
@@ -320,12 +320,16 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .resume-header{border-bottom:none!important;padding-bottom:0!important;margin-bottom:13px}
 .template-modern .resume-header{text-align:left;border-bottom:none!important;border-left:none!important;padding-left:0!important;padding-bottom:0!important}
 .template-compact .resume-header{border-bottom:none!important;padding-bottom:0!important;margin-bottom:10px}
-.template-thumb-modern .thumb-name,.template-thumb-modern .thumb-heading{background:#242333}
+.template-thumb .thumb-name,.template-thumb .thumb-heading{background:#7657D8}
+.template-thumb .thumb-meta{background:#a592e8}
 .template-thumb .thumb-rule{background:#7657D8;height:1.5px}
 
-.resume-contact{gap:2px 0;font-size:var(--cv-body-size,10pt);color:var(--cv-primary,#242333)}
+.resume-contact{gap:2px 0;font-size:var(--cv-body-size,10pt);color:var(--cv-accent,#7657D8)}
+.resume-contact span{color:var(--cv-accent,#7657D8)}
 .resume-contact b{color:var(--cv-accent,#7657D8);font-weight:400;margin:0 6px}
-.resume-contact a{color:var(--cv-primary,#242333)!important}
+.resume-contact a{color:var(--cv-accent,#7657D8)!important;text-decoration:none}
+.resume-contact a[href^="http"]{text-decoration:underline;text-decoration-color:var(--cv-accent,#7657D8)}
+.resume-contact a:hover{text-decoration:underline;text-decoration-color:var(--cv-accent,#7657D8)}
 
 .resume-one-line-heading{font-size:var(--cv-body-size,10pt);color:var(--cv-primary,#242333);line-height:var(--cv-line-spacing,1.45);overflow-wrap:anywhere}
 .resume-one-line-heading strong{font-size:var(--cv-body-size,10pt);font-weight:700;color:var(--cv-primary,#242333)}

@@ -279,7 +279,7 @@ test('PDF export paginates multi-page CVs cleanly without blank pages or overflo
   assert.match(text, new RegExp(`Page ${classicPdf.pageCount} of ${classicPdf.pageCount}`));
 });
 
-test('DOCX export enforces header divider removal, primary heading colours, nested bullets, and structured sections', async () => {
+test('DOCX and PDF exports enforce strict two-colour hierarchy: Accent for identity/headings/dividers, Primary for all body content across all 3 templates', async () => {
   const custom = {
     ...DEFAULT_CV_CUSTOMIZATION,
     template: 'modern',
@@ -292,72 +292,163 @@ test('DOCX export enforces header divider removal, primary heading colours, nest
     pageMargin: 18
   };
 
-  const result = await generateCvDocx(sampleCV, custom, { includePageNumbers: true });
-  assert.equal(result.filename, 'Maya_Perera_CV.docx');
+  for (const template of ['classic', 'modern', 'compact']) {
+    const styleForTemplate = { ...custom, template };
+    const result = await generateCvDocx(sampleCV, styleForTemplate, {
+      includePageNumbers: true
+    });
+    assert.equal(result.filename, 'Maya_Perera_CV.docx');
 
-  const entries = unzipEntries(result.bytes);
-  const docXml = entries.get('word/document.xml');
-  const relsXml = entries.get('word/_rels/document.xml.rels');
-  const plainText = extractDocxPlainText(docXml);
+    const entries = unzipEntries(result.bytes);
+    const docXml = entries.get('word/document.xml');
+    const stylesXml = entries.get('word/styles.xml');
+    const relsXml = entries.get('word/_rels/document.xml.rels');
+    const plainText = extractDocxPlainText(docXml);
 
-  // Verify A4 dimensions (11906 x 16838 twips) and absence of rasterised drawings
-  assert.match(docXml, /w:pgSz[^>]*w:w="11906"[^>]*w:h="16838"/);
-  assert.doesNotMatch(docXml, /<w:drawing>/);
+    assert.match(docXml, /w:pgSz[^>]*w:w="11906"[^>]*w:h="16838"/);
+    assert.doesNotMatch(docXml, /<w:drawing>/);
 
-  // Verify all required sections & absence of Additional Information
-  assert.match(plainText, /Maya Perera/);
-  assert.match(plainText, /PERSONAL STATEMENT/);
-  assert.match(plainText, /TECHNICAL AND SOFT SKILLS/);
-  assert.match(plainText, /PROJECTS/);
-  assert.match(plainText, /LEADERSHIP & EXTRACURRICULAR ACTIVITIES/);
-  assert.match(plainText, /RESEARCH & PUBLICATIONS/);
-  assert.match(plainText, /REFERENCES/);
-  assert.doesNotMatch(plainText, /ADDITIONAL INFORMATION/);
+    // Verify all required sections & absence of Additional Information
+    assert.match(plainText, /Maya Perera/);
+    assert.match(plainText, /PERSONAL STATEMENT/);
+    assert.match(plainText, /TECHNICAL AND SOFT SKILLS/);
+    assert.match(plainText, /PROJECTS/);
+    assert.match(plainText, /LEADERSHIP & EXTRACURRICULAR ACTIVITIES/);
+    assert.match(plainText, /RESEARCH & PUBLICATIONS/);
+    assert.match(plainText, /REFERENCES/);
+    assert.doesNotMatch(plainText, /ADDITIONAL INFORMATION/);
 
-  // Verify 1-row project heading uses "GitHub" and Research uses "View Publication"
-  assert.match(plainText, /E-Commerce Mobile Application \| Industry Project \| 2025/);
-  assert.match(plainText, /GitHub/);
-  assert.doesNotMatch(plainText, /lanka-commerce-mobile/);
-  assert.match(plainText, /View Publication/);
-  assert.doesNotMatch(plainText, /offline-first-mobile-retail/);
+    // Verify 1-row project heading uses "GitHub" and Research uses "View Publication"
+    assert.match(plainText, /E-Commerce Mobile Application \| Industry Project \| 2025/);
+    assert.match(plainText, /GitHub/);
+    assert.doesNotMatch(plainText, /lanka-commerce-mobile/);
+    assert.match(plainText, /View Publication/);
+    assert.doesNotMatch(plainText, /offline-first-mobile-retail/);
 
-  // Verify main bullets (ilvl 0) AND nested sub-bullets (ilvl 1) in Word OpenXML
-  assert.match(docXml, /<w:ilvl w:val="0"\/>/);
-  assert.match(docXml, /<w:ilvl w:val="1"\/>/);
+    // Verify main bullets (ilvl 0) AND nested sub-bullets (ilvl 1) in Word OpenXML
+    assert.match(docXml, /<w:ilvl w:val="0"\/>/);
+    assert.match(docXml, /<w:ilvl w:val="1"\/>/);
 
-  // Verify header paragraphs have NO bottom border (<w:pBdr>), while Heading2 section headings DO have accent borders
-  const allParagraphs = Array.from(docXml.matchAll(/<w:p\b[\s\S]*?<\/w:p>/g)).map((m) => m[0]);
-  const headerNamePara = allParagraphs.find((p) => p.includes('Maya Perera'));
-  const contactPara = allParagraphs.find((p) => p.includes('maya.perera@example.com'));
-  const sectionHeadingPara = allParagraphs.find((p) => p.includes('PERSONAL STATEMENT'));
-  assert.ok(headerNamePara && !headerNamePara.includes('<w:pBdr>'), 'Candidate name must have no header border');
-  assert.ok(contactPara && !contactPara.includes('<w:pBdr>'), 'Header contacts must have no header divider border');
-  assert.ok(sectionHeadingPara && sectionHeadingPara.includes('<w:pBdr>'), 'Section headings keep accent divider');
-  assert.ok(sectionHeadingPara.includes('1E293B'), 'Section heading text uses primary colour');
-  assert.ok(sectionHeadingPara.includes('6D28D9'), 'Section heading divider uses accent colour');
-
-  // Verify strict font sizes in DOCX (19, 22, 52 half-pt) and PDF ([9.5, 11, 26] pt)
-  const docxSizes = Array.from(
-    new Set(Array.from(docXml.matchAll(/<w:sz w:val="(\d+)"\/>/g)).map((m) => Number(m[1])))
-  ).sort((a, b) => a - b);
-  assert.deepEqual(docxSizes, [19, 22, 52]);
-
-  const pdfResult = await generateCvPdf(sampleCV, custom, { includePageNumbers: true });
-  const rawPdf = inflatePdfContentStreams(pdfResult.bytes);
-  const pdfSizes = Array.from(
-    new Set(
-      Array.from(rawPdf.matchAll(/\/[A-Za-z0-9._+-]+\s+([0-9.]+)\s+Tf/g)).map((m) =>
-        Number(m[1])
+    // Verify STRICTLY TWO COLOURS exist across all rendered DOCX content (document.xml + footers)
+    const footerKey = Array.from(entries.keys()).find((k) => /^word\/footer\d+\.xml$/.test(k));
+    const footerXml = footerKey ? entries.get(footerKey) : '';
+    const renderedXml = `${docXml}\n${footerXml}`;
+    const allDocHexes = [
+      ...Array.from(renderedXml.matchAll(/<w:color w:val="([0-9A-Fa-f]{6})"\/>/g)).map(
+        (m) => m[1].toUpperCase()
+      ),
+      ...Array.from(renderedXml.matchAll(/w:color="([0-9A-Fa-f]{6})"/g)).map((m) =>
+        m[1].toUpperCase()
       )
-    )
-  ).sort((a, b) => a - b);
-  assert.deepEqual(pdfSizes, [9.5, 11, 26]);
+    ];
+    const uniqueDocxColors = Array.from(new Set(allDocHexes)).sort();
+    assert.deepEqual(
+      uniqueDocxColors,
+      ['1E293B', '6D28D9'],
+      `Template ${template} DOCX content must contain strictly Primary (#1E293B) and Accent (#6D28D9)`
+    );
+    // Also verify default Hyperlink style in styles.xml uses Accent (#6D28D9), not Word's default #0563C1
+    assert.doesNotMatch(stylesXml, /0563C1/);
 
-  // Verify hyperlinks in document.xml.rels
-  assert.match(relsXml, /mailto:maya\.perera@example\.com/);
-  assert.match(relsXml, /https:\/\/github\.com\/maya-perera-dev\/lanka-commerce-mobile/);
-  assert.match(relsXml, /https:\/\/publications\.example\.com\/offline-first-mobile-retail/);
-  assert.match(relsXml, /mailto:nimal\.jayawardena@example\.com/);
+    // Verify Accent (#6D28D9) on Candidate Name, Title, Contacts, and ALL 9 Section Headings
+    const allParagraphs = Array.from(docXml.matchAll(/<w:p\b[\s\S]*?<\/w:p>/g)).map(
+      (m) => m[0]
+    );
+    const headerNamePara = allParagraphs.find((p) => p.includes('Maya Perera'));
+    const headerTitlePara = allParagraphs.find((p) =>
+      p.includes('Software Engineer | Mobile &amp; Web Developer')
+    );
+    const contactPara = allParagraphs.find((p) =>
+      p.includes('maya.perera@example.com')
+    );
+    assert.ok(headerNamePara && !headerNamePara.includes('<w:pBdr>'));
+    assert.ok(headerNamePara.includes('6D28D9') && !headerNamePara.includes('1E293B'));
+    assert.ok(headerTitlePara && headerTitlePara.includes('6D28D9') && !headerTitlePara.includes('1E293B'));
+    assert.ok(contactPara && !contactPara.includes('<w:pBdr>'));
+    assert.ok(contactPara.includes('6D28D9') && !contactPara.includes('1E293B'));
+
+    for (const heading of [
+      'PERSONAL STATEMENT',
+      'TECHNICAL AND SOFT SKILLS',
+      'EDUCATION',
+      'WORK EXPERIENCE',
+      'PROJECTS',
+      'CERTIFICATIONS',
+      'LEADERSHIP &amp; EXTRACURRICULAR ACTIVITIES',
+      'RESEARCH &amp; PUBLICATIONS',
+      'REFERENCES'
+    ]) {
+      const hPara = allParagraphs.find((p) => p.includes(heading));
+      assert.ok(hPara, `Expected section heading ${heading} in ${template}`);
+      assert.ok(hPara.includes('<w:pBdr>'), `${heading} must have section divider`);
+      assert.ok(
+        hPara.includes('6D28D9') && !hPara.includes('1E293B'),
+        `${heading} text and divider must use Accent (#6D28D9), never Primary`
+      );
+    }
+
+    // Verify Primary (#1E293B) on body descriptions, roles, bullets, and references (never Accent text!)
+    for (const bodySnippet of [
+      'Software Engineer and IT undergraduate at SLIIT',
+      'Associate Software Engineer | LankaTech Solutions',
+      'Developed inventory and order management functionality',
+      'Implemented Goods Receiving and supplier batch logging',
+      'Dr. Nimal Jayawardena (fictional)'
+    ]) {
+      const bPara = allParagraphs.find((p) => p.includes(bodySnippet));
+      assert.ok(bPara, `Expected body paragraph "${bodySnippet}" in ${template}`);
+      assert.ok(
+        bPara.includes('1E293B') && !bPara.includes('<w:color w:val="6D28D9"/>'),
+        `Body paragraph "${bodySnippet}" must use Primary (#1E293B), never Accent text`
+      );
+    }
+
+    // Verify strict DOCX font sizes (19, 22, 52 half-pt)
+    const docxSizes = Array.from(
+      new Set(
+        Array.from(docXml.matchAll(/<w:sz w:val="(\d+)"\/>/g)).map((m) => Number(m[1]))
+      )
+    ).sort((a, b) => a - b);
+    assert.deepEqual(docxSizes, [19, 22, 52]);
+
+    assert.match(relsXml, /mailto:maya\.perera@example\.com/);
+    assert.match(relsXml, /https:\/\/github\.com\/maya-perera-dev\/lanka-commerce-mobile/);
+    assert.match(
+      relsXml,
+      /https:\/\/publications\.example\.com\/offline-first-mobile-retail/
+    );
+    assert.match(relsXml, /mailto:nimal\.jayawardena@example\.com/);
+
+    // Verify PDF export for this template uses strictly [9.5, 11, 26] pt sizes and strictly 2 RGB colours
+    const pdfResult = await generateCvPdf(sampleCV, styleForTemplate, {
+      includePageNumbers: true
+    });
+    const rawPdf = inflatePdfContentStreams(pdfResult.bytes);
+    const pdfSizes = Array.from(
+      new Set(
+        Array.from(rawPdf.matchAll(/\/[A-Za-z0-9._+-]+\s+([0-9.]+)\s+Tf/g)).map((m) =>
+          Number(m[1])
+        )
+      )
+    ).sort((a, b) => a - b);
+    assert.deepEqual(pdfSizes, [9.5, 11, 26]);
+
+    // Extract all RGB fill/stroke triplets ("r g b rg" / "r g b RG") in PDF content streams
+    const rgbTriplets = Array.from(
+      rawPdf.matchAll(/([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+(?:rg|RG)\b/g)
+    ).map((m) =>
+      [Number(m[1]), Number(m[2]), Number(m[3])]
+        .map((n) => Math.round(n * 255))
+        .join(',')
+    );
+    const uniquePdfRgb = Array.from(new Set(rgbTriplets)).sort();
+    // #1E293B -> (30,41,59), #6D28D9 -> (109,40,217)
+    assert.deepEqual(
+      uniquePdfRgb,
+      ['109,40,217', '30,41,59'],
+      `Template ${template} PDF must draw strictly Primary rgb(30,41,59) and Accent rgb(109,40,217), got ${JSON.stringify(uniquePdfRgb)}`
+    );
+  }
 });
 
 test('DOCX export respects drag-and-drop section ordering and omits footer when page numbers are off', async () => {

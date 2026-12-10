@@ -241,8 +241,8 @@ export function CustomizationPanel({
               <div>
                 <h3>Two-colour CV palette</h3>
                 <p className="color-section-sub">
-                  Uses only Primary (text &amp; headings) and Accent (dividers &amp; subtle
-                  highlights) on a white background.
+                  Accent controls your name, headline, contact bar, section headings, and dividers;
+                  Primary controls all body content, entries, and bullets.
                 </p>
               </div>
               <button
@@ -257,7 +257,7 @@ export function CustomizationPanel({
             <div className="two-color-grid">
               {/* Primary Colour */}
               <fieldset className="color-card">
-                <legend>1. Primary colour (Text &amp; headings)</legend>
+                <legend>1. Primary colour (All body content &amp; bullets)</legend>
                 <div className="color-swatches">
                   {PRIMARY_COLORS.map((color) => {
                     const selected =
@@ -335,7 +335,7 @@ export function CustomizationPanel({
 
               {/* Accent Colour */}
               <fieldset className="color-card">
-                <legend>2. Accent colour (Dividers &amp; highlights)</legend>
+                <legend>2. Accent colour (Identity, headings &amp; dividers)</legend>
                 <div className="color-swatches">
                   {ACCENT_COLORS.map((color) => {
                     const selected =
@@ -394,17 +394,17 @@ export function CustomizationPanel({
                 {!accentHexError && (
                   <p
                     className={`color-validation-msg ${
-                      accentContrast < 2.2 ? 'warn' : 'ok'
+                      accentContrast < 3 ? 'warn' : 'ok'
                     }`}
                   >
-                    {accentContrast < 2.2 ? (
+                    {accentContrast < 3 ? (
                       <>
-                        <AlertTriangle size={12} /> Subtle contrast ({accentContrast}:1) — dividers
-                        may appear faint when printed.
+                        <AlertTriangle size={12} /> Low contrast ({accentContrast}:1 on white) —
+                        choose a deeper accent colour for legible headings and contact details.
                       </>
                     ) : (
                       <>
-                        <Check size={12} /> Clear divider contrast ({accentContrast}:1 on white)
+                        <Check size={12} /> Readable heading contrast ({accentContrast}:1 on white)
                       </>
                     )}
                   </p>

@@ -46,7 +46,7 @@ function buildHeaderParagraphs(
   const hasTitle = Boolean(docData.header.title);
   const hasContacts = docData.header.contacts.length > 0;
 
-  // No header bottom divider — flows naturally into first section
+  // No header bottom divider — flows naturally into first section; Header identity uses Accent colour
   paragraphs.push(
     new Paragraph({
       heading: HeadingLevel.HEADING_1,
@@ -61,7 +61,7 @@ function buildHeaderParagraphs(
           font: styles.fontFamily,
           size: styles.nameHalfPt,
           bold: true,
-          color: styles.colors.primaryHex
+          color: styles.colors.accentHex
         })
       ]
     })
@@ -81,7 +81,7 @@ function buildHeaderParagraphs(
             font: styles.fontFamily,
             size: styles.titleHalfPt,
             bold: true,
-            color: styles.colors.primaryHex
+            color: styles.colors.accentHex
           })
         ]
       })
@@ -112,7 +112,7 @@ function buildHeaderParagraphs(
                 text: label,
                 font: styles.fontFamily,
                 size: styles.contactHalfPt,
-                color: styles.colors.primaryHex,
+                color: styles.colors.accentHex,
                 underline: contact.href.startsWith('http')
                   ? { type: UnderlineType.SINGLE, color: styles.colors.accentHex }
                   : undefined
@@ -126,7 +126,7 @@ function buildHeaderParagraphs(
             text: label,
             font: styles.fontFamily,
             size: styles.contactHalfPt,
-            color: styles.colors.primaryHex
+            color: styles.colors.accentHex
           })
         );
       }
@@ -299,7 +299,7 @@ function buildSectionParagraphs(
             font: styles.fontFamily,
             size: styles.headingHalfPt,
             bold: true,
-            color: styles.colors.primaryHex
+            color: styles.colors.accentHex
           })
         ]
       })
@@ -874,7 +874,7 @@ export async function generateCvDocx(
             font: styles.fontFamily,
             size: styles.nameHalfPt,
             bold: true,
-            color: styles.colors.primaryHex
+            color: styles.colors.accentHex
           }
         },
         heading2: {
@@ -882,7 +882,17 @@ export async function generateCvDocx(
             font: styles.fontFamily,
             size: styles.headingHalfPt,
             bold: true,
-            color: styles.colors.primaryHex
+            color: styles.colors.accentHex
+          }
+        },
+        hyperlink: {
+          run: {
+            font: styles.fontFamily,
+            color: styles.colors.accentHex,
+            underline: {
+              type: UnderlineType.SINGLE,
+              color: styles.colors.accentHex
+            }
           }
         }
       }
