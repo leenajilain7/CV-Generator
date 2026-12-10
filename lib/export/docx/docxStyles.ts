@@ -1,3 +1,8 @@
+import {
+  DEFAULT_ACCENT_COLOR,
+  DEFAULT_PRIMARY_COLOR,
+  FIXED_HEADING_SIZE_PT
+} from '../../cv-customization';
 import type { CvCustomization, CvFontFamily } from '../../../types/cv';
 import {
   A4_HEIGHT_MM,
@@ -36,18 +41,14 @@ export type DocxResolvedStyles = {
   entryAfterTwip: number;
   bulletAfterTwip: number;
   colors: {
+    primaryHex: string;
     accentHex: string;
-    inkHex: string;
-    mutedHex: string;
-    subtleHex: string;
   };
 };
 
 export function resolveDocxStyles(customization: CvCustomization): DocxResolvedStyles {
-  const accentHex = parseHexColor(customization.accentColor, '#242424').hexNoHash;
-  const inkHex = '242424';
-  const mutedHex = '454545';
-  const subtleHex = '777777';
+  const primaryHex = parseHexColor(customization.primaryColor, DEFAULT_PRIMARY_COLOR).hexNoHash;
+  const accentHex = parseHexColor(customization.accentColor, DEFAULT_ACCENT_COLOR).hexNoHash;
 
   const pageWidthTwip = mmToTwip(A4_WIDTH_MM);
   const pageHeightTwip = mmToTwip(A4_HEIGHT_MM);
@@ -55,6 +56,9 @@ export function resolveDocxStyles(customization: CvCustomization): DocxResolvedS
   const isCompact = customization.template === 'compact';
   const isModern = customization.template === 'modern';
   const compactFactor = isCompact ? 0.84 : 1;
+
+  // Strict 2-size content typography: 11pt headings + uniform bodySize (9–10pt) for all other content
+  const contentHalfPt = ptToHalfPt(customization.bodySize);
 
   return {
     template: customization.template,
@@ -64,16 +68,16 @@ export function resolveDocxStyles(customization: CvCustomization): DocxResolvedS
     marginTwip,
     contentWidthTwip: pageWidthTwip - marginTwip * 2,
     nameHalfPt: ptToHalfPt(customization.nameSize),
-    titleHalfPt: ptToHalfPt(Math.max(9.5, Math.min(13, customization.bodySize + 1))),
-    contactHalfPt: ptToHalfPt(Math.max(8.5, customization.bodySize - 1)),
-    headingHalfPt: ptToHalfPt(customization.headingSize),
-    bodyHalfPt: ptToHalfPt(customization.bodySize),
-    metaHalfPt: ptToHalfPt(Math.max(8.5, customization.bodySize - 1)),
-    footerHalfPt: ptToHalfPt(8),
+    titleHalfPt: contentHalfPt,
+    contactHalfPt: contentHalfPt,
+    headingHalfPt: ptToHalfPt(FIXED_HEADING_SIZE_PT),
+    bodyHalfPt: contentHalfPt,
+    metaHalfPt: contentHalfPt,
+    footerHalfPt: contentHalfPt,
     lineRule240: Math.round(customization.lineSpacing * 240),
     headerAlign: isModern ? 'left' : 'center',
     headerBorderSizeEighths: isModern ? 12 : 6,
-    headerBorderColorHex: isModern ? accentHex : subtleHex,
+    headerBorderColorHex: accentHex,
     headerAfterTwip: ptToTwip(isCompact ? 8.25 : 12),
     headerPaddingBottomPt: isCompact ? 5 : isModern ? 7 : 8,
     titleAfterTwip: ptToTwip(isCompact ? 3 : 5),
@@ -83,10 +87,8 @@ export function resolveDocxStyles(customization: CvCustomization): DocxResolvedS
     entryAfterTwip: ptToTwip(Math.max(2.5, pxToPt(customization.entrySpacing) * compactFactor)),
     bulletAfterTwip: ptToTwip(isCompact ? 1.2 : 2),
     colors: {
-      accentHex,
-      inkHex,
-      mutedHex,
-      subtleHex
+      primaryHex,
+      accentHex
     }
   };
 }
