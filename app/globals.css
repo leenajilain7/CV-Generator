@@ -405,3 +405,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   .resume-references-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px 24px!important}
   .page-limit-advisory{display:none!important}
 }
+
+
+/* Justified Personal Statement paragraph in live CV preview & print. */
+.resume-summary-paragraph{text-align:justify}

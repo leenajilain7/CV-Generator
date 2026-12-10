@@ -470,6 +470,7 @@ function buildSectionParagraphs(
         const isLast = idx === section.paragraphs.length - 1;
         paragraphs.push(
           new Paragraph({
+            alignment: AlignmentType.JUSTIFIED,
             spacing: {
               before: 0,
               after: isLast ? 0 : styles.entryAfterTwip,

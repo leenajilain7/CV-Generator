@@ -5,6 +5,7 @@ import {
   PDFString,
   StandardFonts,
   rgb,
+  setWordSpacing,
   type PDFFont,
   type PDFPage
 } from 'pdf-lib';
@@ -655,29 +656,51 @@ function buildParagraphItems(
   styles: PdfResolvedStyles,
   fonts: FontSet,
   keepWithFollowing = false,
-  maxWidth?: number
+  maxWidth?: number,
+  justify = false
 ): LayoutItem[] {
+  const targetWidth = maxWidth ?? styles.contentWidth;
   const lines = wrapLines(
     text,
     font,
     fontSize,
-    maxWidth ?? styles.contentWidth,
+    targetWidth,
     fonts.charSets
   );
   const lineHeight = fontSize * styles.lineSpacing;
-  return lines.map((line, index) => ({
-    height: lineHeight,
-    keepWithNext: index < lines.length - 1 || keepWithFollowing,
-    render: (page, topY) => {
-      page.drawText(line, {
-        x: styles.margin,
-        y: topY - fontSize * 0.86,
-        size: fontSize,
-        font,
-        color: toRgb(color)
-      });
-    }
-  }));
+  const maxExtraWordSpace = font.widthOfTextAtSize(' ', fontSize) * 3.5;
+
+  return lines.map((line, index) => {
+    const isLastLine = index === lines.length - 1;
+    const spaceCount = (line.match(/ /g) || []).length;
+    const textWidth = font.widthOfTextAtSize(line, fontSize);
+    const extraWordSpace =
+      justify && !isLastLine && spaceCount > 0
+        ? (targetWidth - textWidth) / spaceCount
+        : 0;
+    const shouldJustify =
+      extraWordSpace > 0.05 && extraWordSpace <= maxExtraWordSpace;
+
+    return {
+      height: lineHeight,
+      keepWithNext: !isLastLine || keepWithFollowing,
+      render: (page, topY) => {
+        if (shouldJustify) {
+          page.pushOperators(setWordSpacing(extraWordSpace));
+        }
+        page.drawText(line, {
+          x: styles.margin,
+          y: topY - fontSize * 0.86,
+          size: fontSize,
+          font,
+          color: toRgb(color)
+        });
+        if (shouldJustify) {
+          page.pushOperators(setWordSpacing(0));
+        }
+      }
+    };
+  });
 }
 
 function buildRichParagraphItems(
@@ -1030,7 +1053,10 @@ function buildSectionBlocks(
             styles.bodySize,
             styles.colors.primary,
             styles,
-            fonts
+            fonts,
+            false,
+            undefined,
+            true
           )
         );
       });

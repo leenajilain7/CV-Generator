@@ -536,8 +536,13 @@ test('Sri Lankan sample CV fits strictly within 2 A4 pages across all 3 template
       assert.match(pdfText, /View Publication/);
       assert.match(pdfText, /Page 2 of 2/);
 
-      // Check 2-column reference x positions in Page 2 PDF stream (Ref 1 on left margin, Ref 2 on right half)
+      // Verify Personal Statement justification in PDF (Tw word-spacing operator) and DOCX (w:jc both)
       const streamRaw = inflatePdfContentStreams(pdf.bytes);
+      assert.match(
+        streamRaw,
+        /[0-9.]+\s+Tw\b/,
+        `Expected PDF Personal Statement to emit non-zero Tw justification spacing in ${template}`
+      );
       const ref2LastName = extraRefs[1].name.split(' ')[1];
       const refMatches = Array.from(
         streamRaw.matchAll(/1\s+0\s+0\s+1\s+([0-9.]+)\s+([0-9.]+)\s+Tm[\s\S]{0,80}?<([0-9A-Fa-f]+)>\s*Tj/g)
@@ -568,9 +573,10 @@ test('Sri Lankan sample CV fits strictly within 2 A4 pages across all 3 template
         );
       }
 
-      // Check DOCX borderless two-column table structure for References
+      // Check DOCX borderless two-column table structure for References & justified summary
       const docx = await generateCvDocx(testCv, settings, { includePageNumbers: true });
       const docXml = unzipEntries(docx.bytes).get('word/document.xml');
+      assert.match(docXml, /<w:jc w:val="both"\/>/, 'Expected justified Personal Statement alignment in DOCX');
       assert.match(docXml, /<w:tbl>/, `Expected Word Table for 2-column references in ${template}`);
       assert.equal((docXml.match(/<w:gridCol /g) || []).length, 2, 'Expected 2 table columns for references');
       assert.match(docXml, /<w:cantSplit\/>/, 'Expected cantSplit on two-column reference rows');

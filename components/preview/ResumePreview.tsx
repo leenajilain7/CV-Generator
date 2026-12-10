@@ -132,7 +132,7 @@ function buildGranularSectionPieces(section: NormalizedSection): SectionPiece[] 
   if (section.id === 'summary') {
     return section.paragraphs.map((paragraph, index) => ({
       key: `summary-${index}`,
-      content: <p>{paragraph}</p>
+      content: <p className="resume-summary-paragraph">{paragraph}</p>
     }));
   }
 
