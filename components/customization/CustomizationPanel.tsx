@@ -58,7 +58,7 @@ const layoutSettings: RangeSetting[] = [
   {
     key: 'pageMargin',
     label: 'Page margins',
-    min: 12,
+    min: 10,
     max: 25,
     step: 1,
     unit: 'mm',
@@ -76,8 +76,8 @@ const layoutSettings: RangeSetting[] = [
   {
     key: 'lineSpacing',
     label: 'Line spacing',
-    min: 1.3,
-    max: 1.7,
+    min: 1.2,
+    max: 1.65,
     step: 0.05,
     unit: '×',
     help: 'Space between lines of text.'
@@ -85,7 +85,7 @@ const layoutSettings: RangeSetting[] = [
   {
     key: 'headingSpacing',
     label: 'Heading spacing',
-    min: 3,
+    min: 2,
     max: 14,
     step: 1,
     unit: 'px',
@@ -94,7 +94,7 @@ const layoutSettings: RangeSetting[] = [
   {
     key: 'entrySpacing',
     label: 'Entry spacing',
-    min: 3,
+    min: 2,
     max: 14,
     step: 1,
     unit: 'px',

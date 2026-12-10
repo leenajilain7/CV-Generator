@@ -7,16 +7,16 @@ export const FIXED_HEADING_SIZE_PT = 11;
 export const DEFAULT_CV_CUSTOMIZATION: CvCustomization = {
   template: 'classic',
   fontFamily: 'Inter',
-  nameSize: 26,
+  nameSize: 25,
   headingSize: FIXED_HEADING_SIZE_PT,
-  bodySize: 10,
+  bodySize: 9.5,
   primaryColor: DEFAULT_PRIMARY_COLOR,
   accentColor: DEFAULT_ACCENT_COLOR,
-  pageMargin: 16,
-  sectionSpacing: 11,
-  lineSpacing: 1.45,
-  headingSpacing: 7,
-  entrySpacing: 8
+  pageMargin: 12,
+  sectionSpacing: 7,
+  lineSpacing: 1.28,
+  headingSpacing: 4,
+  entrySpacing: 5
 };
 
 export const FONT_FAMILIES: CvFontFamily[] = [
@@ -53,11 +53,11 @@ const bounds = {
   nameSize: [24, 28],
   headingSize: [FIXED_HEADING_SIZE_PT, FIXED_HEADING_SIZE_PT],
   bodySize: [9, 10],
-  pageMargin: [12, 25],
+  pageMargin: [10, 25],
   sectionSpacing: [4, 22],
-  lineSpacing: [1.3, 1.7],
-  headingSpacing: [3, 14],
-  entrySpacing: [3, 14]
+  lineSpacing: [1.2, 1.65],
+  headingSpacing: [2, 14],
+  entrySpacing: [2, 14]
 } as const;
 
 export function isValidHexColor(value: string): boolean {

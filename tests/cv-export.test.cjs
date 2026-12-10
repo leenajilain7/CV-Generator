@@ -492,3 +492,95 @@ test('all templates, empty CVs, and special characters export safely without mut
   assert.equal(emptyDocx.filename, 'ClearCV_Resume.docx');
   assert.equal(emptyPdf.pageCount, 1);
 });
+
+test('Sri Lankan sample CV fits strictly within 2 A4 pages across all 3 templates with 2, 3, and 4 two-column references', async () => {
+  const extraRefs = [
+    ...sampleCV.references,
+    {
+      id: 'ref3',
+      name: 'Prof. Kamal Fernando (fictional)',
+      title: 'Head of Software Engineering',
+      organization: 'Faculty of Computing, SLIIT',
+      email: 'kamal.f@example.com',
+      phone: '+94 11 234 5670'
+    },
+    {
+      id: 'ref4',
+      name: 'Ms. Dilani Rodrigo (fictional)',
+      title: 'Technical Product Manager',
+      organization: 'Ceylon Digital Systems (fictional)',
+      email: 'dilani.r@example.com',
+      phone: '+94 77 456 7890'
+    }
+  ];
+
+  for (const template of ['classic', 'modern', 'compact']) {
+    const settings = { ...DEFAULT_CV_CUSTOMIZATION, template };
+
+    // 2, 3, and 4 references should fit cleanly within 2 A4 pages
+    for (const refCount of [2, 3, 4]) {
+      const testCv = { ...sampleCV, references: extraRefs.slice(0, refCount) };
+      const pdf = await generateCvPdf(testCv, settings, { includePageNumbers: true });
+      assert.equal(
+        pdf.pageCount,
+        2,
+        `Expected ${template} template with ${refCount} references to fit on 2 A4 pages, got ${pdf.pageCount}`
+      );
+      const pdfText = extractPdfText(pdf.bytes);
+      for (let r = 0; r < refCount; r += 1) {
+        assert.match(pdfText, new RegExp(extraRefs[r].name.replace(/[()]/g, '\\$&')));
+      }
+      // All sections and nested bullets preserved
+      assert.match(pdfText, /PERSONAL STATEMENT/);
+      assert.match(pdfText, /Implemented Goods Receiving and supplier batch logging/);
+      assert.match(pdfText, /View Publication/);
+      assert.match(pdfText, /Page 2 of 2/);
+
+      // Check 2-column reference x positions in Page 2 PDF stream (Ref 1 on left margin, Ref 2 on right half)
+      const streamRaw = inflatePdfContentStreams(pdf.bytes);
+      const ref2LastName = extraRefs[1].name.split(' ')[1];
+      const refMatches = Array.from(
+        streamRaw.matchAll(/1\s+0\s+0\s+1\s+([0-9.]+)\s+([0-9.]+)\s+Tm[\s\S]{0,80}?<([0-9A-Fa-f]+)>\s*Tj/g)
+      ).map((m) => ({
+        x: Number(m[1]),
+        y: Number(m[2]),
+        text: Buffer.from(m[3], 'hex').toString('latin1')
+      }));
+      const leftRefTm = refMatches.find((m) => m.text.includes('Nimal'));
+      const rightRefTm = refMatches.find((m) => m.text.includes(ref2LastName));
+      assert.ok(leftRefTm && rightRefTm, `Expected positioned Tm entries for both Ref 1 & Ref 2 in ${template}`);
+      assert.ok(
+        rightRefTm.x - leftRefTm.x > 180,
+        `Expected Ref 2 to render in right column (>180pt offset), got left=${leftRefTm.x}, right=${rightRefTm.x}`
+      );
+      assert.ok(
+        Math.abs(leftRefTm.y - rightRefTm.y) < 1,
+        `Expected Ref 1 and Ref 2 to align on the same row (leftY=${leftRefTm.y}, rightY=${rightRefTm.y})`
+      );
+
+      if (refCount >= 3) {
+        const ref3LastName = extraRefs[2].name.split(' ')[1];
+        const row2Left = refMatches.find((m) => m.text.includes(ref3LastName));
+        assert.ok(row2Left, 'Expected 3rd reference rendered on row 2');
+        assert.ok(
+          Math.abs(row2Left.x - leftRefTm.x) < 1 && row2Left.y < leftRefTm.y,
+          `Expected 3rd reference stacked in left column below Ref 1 (ref1=(${leftRefTm.x},${leftRefTm.y}), ref3=(${row2Left.x},${row2Left.y}))`
+        );
+      }
+
+      // Check DOCX borderless two-column table structure for References
+      const docx = await generateCvDocx(testCv, settings, { includePageNumbers: true });
+      const docXml = unzipEntries(docx.bytes).get('word/document.xml');
+      assert.match(docXml, /<w:tbl>/, `Expected Word Table for 2-column references in ${template}`);
+      assert.equal((docXml.match(/<w:gridCol /g) || []).length, 2, 'Expected 2 table columns for references');
+      assert.match(docXml, /<w:cantSplit\/>/, 'Expected cantSplit on two-column reference rows');
+      const tableRowCount = (docXml.match(/<w:tr>/g) || []).length;
+      const expectedRows = Math.ceil(refCount / 2);
+      assert.equal(
+        tableRowCount,
+        expectedRows,
+        `Expected ${expectedRows} table rows for ${refCount} references in DOCX, got ${tableRowCount}`
+      );
+    }
+  }
+});

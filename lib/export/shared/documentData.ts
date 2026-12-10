@@ -459,12 +459,14 @@ export function buildDocumentData(
           const dateRange = formatDateRange(item.start, item.end, item.current);
           const roleOrg =
             role && organization ? `${role} – ${organization}` : role || organization;
-          const headingText = [roleOrg, dateRange].filter(Boolean).join(' | ');
+          const headingText = [roleOrg, item.location.trim(), dateRange]
+            .filter(Boolean)
+            .join(' | ');
           return {
             id: item.id,
             headingText,
             dateRange,
-            meta: item.location.trim(),
+            meta: '',
             descriptionLines: normalizeParagraphBlocks(item.description)
           };
         });

@@ -8,8 +8,14 @@ import {
   Packer,
   PageNumber,
   Paragraph,
+  Table,
+  TableCell,
+  TableLayoutType,
+  TableRow,
   TextRun,
   UnderlineType,
+  WidthType,
+  type FileChild,
   type ParagraphChild
 } from 'docx';
 import type { CVData, CvCustomization } from '../../../types/cv';
@@ -269,11 +275,165 @@ function buildNestedBulletParagraphs(
   });
 }
 
+function buildReferenceCellParagraphs(
+  item:
+    | {
+        name: string;
+        title: string;
+        organization: string;
+        email?: ExportLink;
+        phone?: ExportLink;
+      }
+    | undefined,
+  hasRowBelow: boolean,
+  styles: DocxResolvedStyles
+): Paragraph[] {
+  if (!item) {
+    return [new Paragraph({ children: [] })];
+  }
+
+  const out: Paragraph[] = [];
+  const rowGap = hasRowBelow ? Math.max(40, styles.entryAfterTwip) : 0;
+  const detailCount = [
+    Boolean(item.title),
+    Boolean(item.organization),
+    Boolean(item.email),
+    Boolean(item.phone)
+  ].filter(Boolean).length;
+  let remaining = detailCount;
+
+  out.push(
+    buildOneLineHeadingParagraph(
+      item.name,
+      undefined,
+      remaining > 0,
+      remaining > 0 ? 15 : rowGap,
+      styles
+    )
+  );
+
+  if (item.title) {
+    remaining -= 1;
+    out.push(
+      new Paragraph({
+        keepNext: remaining > 0,
+        spacing: {
+          before: 0,
+          after: remaining > 0 ? 15 : rowGap,
+          line: styles.lineRule240
+        },
+        children: [
+          new TextRun({
+            text: cleanXml(item.title),
+            font: styles.fontFamily,
+            size: styles.bodyHalfPt,
+            color: styles.colors.primaryHex
+          })
+        ]
+      })
+    );
+  }
+
+  if (item.organization) {
+    remaining -= 1;
+    out.push(
+      new Paragraph({
+        keepNext: remaining > 0,
+        spacing: {
+          before: 0,
+          after: remaining > 0 ? 15 : rowGap,
+          line: styles.lineRule240
+        },
+        children: [
+          new TextRun({
+            text: cleanXml(item.organization),
+            font: styles.fontFamily,
+            size: styles.bodyHalfPt,
+            color: styles.colors.primaryHex
+          })
+        ]
+      })
+    );
+  }
+
+  if (item.email) {
+    remaining -= 1;
+    out.push(
+      new Paragraph({
+        keepNext: remaining > 0,
+        spacing: {
+          before: 0,
+          after: remaining > 0 ? 15 : rowGap,
+          line: styles.lineRule240
+        },
+        children: [
+          new TextRun({
+            text: 'Email: ',
+            font: styles.fontFamily,
+            size: styles.bodyHalfPt,
+            bold: true,
+            color: styles.colors.primaryHex
+          }),
+          new ExternalHyperlink({
+            link: item.email.href,
+            children: [
+              new TextRun({
+                text: cleanXml(item.email.label),
+                font: styles.fontFamily,
+                size: styles.bodyHalfPt,
+                color: styles.colors.primaryHex,
+                underline: {
+                  type: UnderlineType.SINGLE,
+                  color: styles.colors.accentHex
+                }
+              })
+            ]
+          })
+        ]
+      })
+    );
+  }
+
+  if (item.phone) {
+    out.push(
+      new Paragraph({
+        spacing: {
+          before: 0,
+          after: rowGap,
+          line: styles.lineRule240
+        },
+        children: [
+          new TextRun({
+            text: 'Phone: ',
+            font: styles.fontFamily,
+            size: styles.bodyHalfPt,
+            bold: true,
+            color: styles.colors.primaryHex
+          }),
+          new ExternalHyperlink({
+            link: item.phone.href,
+            children: [
+              new TextRun({
+                text: cleanXml(item.phone.label),
+                font: styles.fontFamily,
+                size: styles.bodyHalfPt,
+                color: styles.colors.primaryHex
+              })
+            ]
+          })
+        ]
+      })
+    );
+  }
+
+  return out;
+}
+
 function buildSectionParagraphs(
   docData: NormalizedCvDocument,
   styles: DocxResolvedStyles
-): Paragraph[] {
-  const paragraphs: Paragraph[] = [];
+): FileChild[] {
+  const paragraphs: FileChild[] = [];
 
   docData.sections.forEach((section, sectionIndex) => {
     paragraphs.push(
@@ -677,141 +837,52 @@ function buildSectionParagraphs(
         });
       });
     } else if (section.id === 'references') {
-      section.items.forEach((item, itemIdx) => {
-        const isLastEntry = itemIdx === section.items.length - 1;
-        const entryEndAfter = isLastEntry ? 0 : styles.entryAfterTwip;
-        const detailCount = [
-          Boolean(item.title),
-          Boolean(item.organization),
-          Boolean(item.email),
-          Boolean(item.phone)
-        ].filter(Boolean).length;
-        let remaining = detailCount;
+      const noBorder = { style: BorderStyle.NONE, size: 0, color: 'auto' };
+      const colWidthTwip = Math.floor(styles.contentWidthTwip / 2);
+      const rows: TableRow[] = [];
 
-        paragraphs.push(
-          buildOneLineHeadingParagraph(
-            item.name,
-            undefined,
-            remaining > 0,
-            remaining > 0 ? 15 : entryEndAfter,
-            styles
-          )
+      for (let i = 0; i < section.items.length; i += 2) {
+        const hasRowBelow = i + 2 < section.items.length;
+        const leftItem = section.items[i];
+        const rightItem = section.items[i + 1];
+
+        rows.push(
+          new TableRow({
+            cantSplit: true,
+            children: [
+              new TableCell({
+                width: { size: colWidthTwip, type: WidthType.DXA },
+                borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder },
+                margins: { top: 0, bottom: 0, left: 0, right: 180 },
+                children: buildReferenceCellParagraphs(leftItem, hasRowBelow, styles)
+              }),
+              new TableCell({
+                width: { size: colWidthTwip, type: WidthType.DXA },
+                borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder },
+                margins: { top: 0, bottom: 0, left: 180, right: 0 },
+                children: buildReferenceCellParagraphs(rightItem, hasRowBelow, styles)
+              })
+            ]
+          })
         );
+      }
 
-        if (item.title) {
-          remaining -= 1;
-          paragraphs.push(
-            new Paragraph({
-              keepNext: remaining > 0,
-              spacing: {
-                before: 0,
-                after: remaining > 0 ? 15 : entryEndAfter,
-                line: styles.lineRule240
-              },
-              children: [
-                new TextRun({
-                  text: cleanXml(item.title),
-                  font: styles.fontFamily,
-                  size: styles.bodyHalfPt,
-                  color: styles.colors.primaryHex
-                })
-              ]
-            })
-          );
-        }
-
-        if (item.organization) {
-          remaining -= 1;
-          paragraphs.push(
-            new Paragraph({
-              keepNext: remaining > 0,
-              spacing: {
-                before: 0,
-                after: remaining > 0 ? 15 : entryEndAfter,
-                line: styles.lineRule240
-              },
-              children: [
-                new TextRun({
-                  text: cleanXml(item.organization),
-                  font: styles.fontFamily,
-                  size: styles.bodyHalfPt,
-                  color: styles.colors.primaryHex
-                })
-              ]
-            })
-          );
-        }
-
-        if (item.email) {
-          remaining -= 1;
-          paragraphs.push(
-            new Paragraph({
-              keepNext: remaining > 0,
-              spacing: {
-                before: 0,
-                after: remaining > 0 ? 15 : entryEndAfter,
-                line: styles.lineRule240
-              },
-              children: [
-                new TextRun({
-                  text: 'Email: ',
-                  font: styles.fontFamily,
-                  size: styles.bodyHalfPt,
-                  bold: true,
-                  color: styles.colors.primaryHex
-                }),
-                new ExternalHyperlink({
-                  link: item.email.href,
-                  children: [
-                    new TextRun({
-                      text: cleanXml(item.email.label),
-                      font: styles.fontFamily,
-                      size: styles.bodyHalfPt,
-                      color: styles.colors.primaryHex,
-                      underline: {
-                        type: UnderlineType.SINGLE,
-                        color: styles.colors.accentHex
-                      }
-                    })
-                  ]
-                })
-              ]
-            })
-          );
-        }
-
-        if (item.phone) {
-          paragraphs.push(
-            new Paragraph({
-              spacing: {
-                before: 0,
-                after: entryEndAfter,
-                line: styles.lineRule240
-              },
-              children: [
-                new TextRun({
-                  text: 'Phone: ',
-                  font: styles.fontFamily,
-                  size: styles.bodyHalfPt,
-                  bold: true,
-                  color: styles.colors.primaryHex
-                }),
-                new ExternalHyperlink({
-                  link: item.phone.href,
-                  children: [
-                    new TextRun({
-                      text: cleanXml(item.phone.label),
-                      font: styles.fontFamily,
-                      size: styles.bodyHalfPt,
-                      color: styles.colors.primaryHex
-                    })
-                  ]
-                })
-              ]
-            })
-          );
-        }
-      });
+      paragraphs.push(
+        new Table({
+          layout: TableLayoutType.FIXED,
+          width: { size: styles.contentWidthTwip, type: WidthType.DXA },
+          columnWidths: [colWidthTwip, colWidthTwip],
+          borders: {
+            top: noBorder,
+            bottom: noBorder,
+            left: noBorder,
+            right: noBorder,
+            insideHorizontal: noBorder,
+            insideVertical: noBorder
+          },
+          rows
+        })
+      );
     }
   });
 
@@ -826,7 +897,7 @@ export async function generateCvDocx(
   const docData = buildDocumentData(cv, customization, options);
   const styles = resolveDocxStyles(docData.customization);
 
-  const children: Paragraph[] = [
+  const children: FileChild[] = [
     ...buildHeaderParagraphs(docData, styles),
     ...buildSectionParagraphs(docData, styles)
   ];
