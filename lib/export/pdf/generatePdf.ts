@@ -5,6 +5,7 @@ import {
   PDFString,
   StandardFonts,
   rgb,
+  setWordSpacing,
   type PDFFont,
   type PDFPage
 } from 'pdf-lib';
@@ -46,6 +47,7 @@ type LayoutBlock = {
   items: LayoutItem[];
   totalHeight: number;
   marginBottom: number;
+  splittable?: boolean;
 };
 
 type RichRun = {
@@ -330,17 +332,33 @@ function wrapRichRuns(
         prev.width = prev.font.widthOfTextAtSize(prev.text, fontSize);
         cursorX = prev.xOffset + prev.width;
       } else {
-        const startX = cursorX + spaceWidth;
-        currentLine.push({
-          text: token.text,
-          xOffset: startX,
-          width: wordWidth,
-          font: token.font,
-          color: token.color,
-          href: token.href,
-          underline: token.underline
-        });
-        cursorX = startX + wordWidth;
+        if (prev && needsSpace && !prev.underline) {
+          prev.text = `${prev.text} `;
+          prev.width = prev.font.widthOfTextAtSize(prev.text, fontSize);
+          cursorX = prev.xOffset + prev.width;
+          currentLine.push({
+            text: token.text,
+            xOffset: cursorX,
+            width: wordWidth,
+            font: token.font,
+            color: token.color,
+            href: token.href,
+            underline: token.underline
+          });
+          cursorX += wordWidth;
+        } else {
+          const startX = cursorX + spaceWidth;
+          currentLine.push({
+            text: token.text,
+            xOffset: startX,
+            width: wordWidth,
+            font: token.font,
+            color: token.color,
+            href: token.href,
+            underline: token.underline
+          });
+          cursorX = startX + wordWidth;
+        }
       }
     }
   }
@@ -637,23 +655,52 @@ function buildParagraphItems(
   color: ParsedColor,
   styles: PdfResolvedStyles,
   fonts: FontSet,
-  keepFirstWithNext = false
+  keepWithFollowing = false,
+  maxWidth?: number,
+  justify = false
 ): LayoutItem[] {
-  const lines = wrapLines(text, font, fontSize, styles.contentWidth, fonts.charSets);
+  const targetWidth = maxWidth ?? styles.contentWidth;
+  const lines = wrapLines(
+    text,
+    font,
+    fontSize,
+    targetWidth,
+    fonts.charSets
+  );
   const lineHeight = fontSize * styles.lineSpacing;
-  return lines.map((line, index) => ({
-    height: lineHeight,
-    keepWithNext: keepFirstWithNext && index === lines.length - 1,
-    render: (page, topY) => {
-      page.drawText(line, {
-        x: styles.margin,
-        y: topY - fontSize * 0.86,
-        size: fontSize,
-        font,
-        color: toRgb(color)
-      });
-    }
-  }));
+  const maxExtraWordSpace = font.widthOfTextAtSize(' ', fontSize) * 3.5;
+
+  return lines.map((line, index) => {
+    const isLastLine = index === lines.length - 1;
+    const spaceCount = (line.match(/ /g) || []).length;
+    const textWidth = font.widthOfTextAtSize(line, fontSize);
+    const extraWordSpace =
+      justify && !isLastLine && spaceCount > 0
+        ? (targetWidth - textWidth) / spaceCount
+        : 0;
+    const shouldJustify =
+      extraWordSpace > 0.05 && extraWordSpace <= maxExtraWordSpace;
+
+    return {
+      height: lineHeight,
+      keepWithNext: !isLastLine || keepWithFollowing,
+      render: (page, topY) => {
+        if (shouldJustify) {
+          page.pushOperators(setWordSpacing(extraWordSpace));
+        }
+        page.drawText(line, {
+          x: styles.margin,
+          y: topY - fontSize * 0.86,
+          size: fontSize,
+          font,
+          color: toRgb(color)
+        });
+        if (shouldJustify) {
+          page.pushOperators(setWordSpacing(0));
+        }
+      }
+    };
+  });
 }
 
 function buildRichParagraphItems(
@@ -753,12 +800,13 @@ function buildOneLineHeadingWithOptionalLink(
 function buildNestedBulletListItems(
   bulletItems: NormalizedBullet[],
   styles: PdfResolvedStyles,
-  fonts: FontSet
+  fonts: FontSet,
+  keepInitialBullets = 0
 ): LayoutItem[] {
   if (bulletItems.length === 0) return [];
-  const items: LayoutItem[] = [makeSpacerItem(2)];
+  const items: LayoutItem[] = [{ ...makeSpacerItem(1.5), keepWithNext: true }];
   const mainGlyph = sanitizeText('•', fonts.regular, fonts.charSets) || '-';
-  const nestedOffset = 14;
+  const nestedOffset = 13;
   const lineHeight = styles.bodySize * styles.lineSpacing;
 
   bulletItems.forEach((bulletItem, bulletIdx) => {
@@ -773,6 +821,7 @@ function buildNestedBulletListItems(
       fonts.charSets
     );
     const keepBulletIntact = lines.length <= 4;
+    const chainToNextBullet = bulletIdx + 1 < keepInitialBullets;
 
     lines.forEach((line, lineIdx) => {
       const isLastLine = lineIdx === lines.length - 1;
@@ -780,7 +829,7 @@ function buildNestedBulletListItems(
         isLastLine && bulletIdx < bulletItems.length - 1 ? styles.bulletGap : 0;
       items.push({
         height: lineHeight + extraGap,
-        keepWithNext: keepBulletIntact && !isLastLine,
+        keepWithNext: (keepBulletIntact && !isLastLine) || (isLastLine && chainToNextBullet),
         render: (page, topY) => {
           const baselineY = topY - styles.bodySize * 0.86;
           if (lineIdx === 0) {
@@ -817,6 +866,172 @@ function buildNestedBulletListItems(
   return items;
 }
 
+type ColumnDrawLine = {
+  height: number;
+  draw: (page: PDFPage, baseX: number, topY: number) => void;
+};
+
+function buildReferenceColumnLines(
+  pdfDoc: PDFDocument,
+  item: {
+    name: string;
+    title: string;
+    organization: string;
+    email?: { label: string; href: string };
+    phone?: { label: string; href: string };
+  },
+  colWidth: number,
+  styles: PdfResolvedStyles,
+  fonts: FontSet
+): ColumnDrawLine[] {
+  const linesOut: ColumnDrawLine[] = [];
+  const fontSize = styles.bodySize;
+  const lineHeight = fontSize * styles.lineSpacing;
+
+  const pushPlain = (text: string, font: PDFFont) => {
+    const wrapped = wrapLines(text, font, fontSize, colWidth, fonts.charSets);
+    for (const line of wrapped) {
+      linesOut.push({
+        height: lineHeight,
+        draw: (page, baseX, topY) => {
+          page.drawText(line, {
+            x: baseX,
+            y: topY - fontSize * 0.86,
+            size: fontSize,
+            font,
+            color: toRgb(styles.colors.primary)
+          });
+        }
+      });
+    }
+  };
+
+  const pushRich = (runs: RichRun[]) => {
+    const wrapped = wrapRichRuns(runs, fontSize, colWidth, fonts.charSets);
+    for (const segments of wrapped) {
+      linesOut.push({
+        height: lineHeight,
+        draw: (page, baseX, topY) => {
+          const baselineY = topY - fontSize * 0.86;
+          for (const seg of segments) {
+            const drawX = baseX + seg.xOffset;
+            page.drawText(seg.text, {
+              x: drawX,
+              y: baselineY,
+              size: fontSize,
+              font: seg.font,
+              color: toRgb(seg.color)
+            });
+            if (seg.underline) {
+              page.drawLine({
+                start: { x: drawX, y: baselineY - 1.2 },
+                end: { x: drawX + seg.width, y: baselineY - 1.2 },
+                thickness: 0.6,
+                color: toRgb(styles.colors.accent)
+              });
+            }
+            if (seg.href) {
+              addUriLinkAnnotation(
+                pdfDoc,
+                page,
+                {
+                  x: drawX,
+                  y: baselineY - fontSize * 0.22,
+                  width: seg.width,
+                  height: fontSize * 1.18
+                },
+                seg.href
+              );
+            }
+          }
+        }
+      });
+    }
+  };
+
+  pushPlain(item.name, fonts.bold);
+  if (item.title) pushPlain(item.title, fonts.regular);
+  if (item.organization) pushPlain(item.organization, fonts.regular);
+  if (item.email) {
+    pushRich([
+      { text: 'Email: ', font: fonts.bold, color: styles.colors.primary },
+      {
+        text: item.email.label,
+        font: fonts.regular,
+        color: styles.colors.primary,
+        href: item.email.href,
+        underline: true
+      }
+    ]);
+  }
+  if (item.phone) {
+    pushRich([
+      { text: 'Phone: ', font: fonts.bold, color: styles.colors.primary },
+      {
+        text: item.phone.label,
+        font: fonts.regular,
+        color: styles.colors.primary,
+        href: item.phone.href
+      }
+    ]);
+  }
+
+  return linesOut;
+}
+
+function buildTwoColumnReferenceRowItem(
+  pdfDoc: PDFDocument,
+  leftItem: {
+    name: string;
+    title: string;
+    organization: string;
+    email?: { label: string; href: string };
+    phone?: { label: string; href: string };
+  },
+  rightItem:
+    | {
+        name: string;
+        title: string;
+        organization: string;
+        email?: { label: string; href: string };
+        phone?: { label: string; href: string };
+      }
+    | undefined,
+  styles: PdfResolvedStyles,
+  fonts: FontSet,
+  rowBottomGap: number
+): LayoutItem {
+  const colGap = 18;
+  const colWidth = (styles.contentWidth - colGap) / 2;
+  const leftLines = buildReferenceColumnLines(pdfDoc, leftItem, colWidth, styles, fonts);
+  const rightLines = rightItem
+    ? buildReferenceColumnLines(pdfDoc, rightItem, colWidth, styles, fonts)
+    : [];
+
+  const leftHeight = leftLines.reduce((sum, l) => sum + l.height, 0);
+  const rightHeight = rightLines.reduce((sum, l) => sum + l.height, 0);
+  const totalHeight = Math.max(leftHeight, rightHeight) + rowBottomGap;
+
+  return {
+    height: totalHeight,
+    render: (page, topY) => {
+      let yLeft = topY;
+      for (const line of leftLines) {
+        line.draw(page, styles.margin, yLeft);
+        yLeft -= line.height;
+      }
+      if (rightLines.length > 0) {
+        let yRight = topY;
+        const rightX = styles.margin + colWidth + colGap;
+        for (const line of rightLines) {
+          line.draw(page, rightX, yRight);
+          yRight -= line.height;
+        }
+      }
+    }
+  };
+}
+
 function buildSectionBlocks(
   pdfDoc: PDFDocument,
   docData: NormalizedCvDocument,
@@ -838,7 +1053,10 @@ function buildSectionBlocks(
             styles.bodySize,
             styles.colors.primary,
             styles,
-            fonts
+            fonts,
+            false,
+            undefined,
+            true
           )
         );
       });
@@ -939,7 +1157,7 @@ function buildSectionBlocks(
           });
         } else {
           entryItems.push(
-            ...buildNestedBulletListItems(item.bulletItems, styles, fonts)
+            ...buildNestedBulletListItems(item.bulletItems, styles, fonts, 1)
           );
         }
         if (entryItems.length > 0) entryItemGroups.push(entryItems);
@@ -967,7 +1185,13 @@ function buildSectionBlocks(
           )
         ];
 
-        item.shortDescriptionParagraphs.forEach((paragraph) => {
+        item.shortDescriptionParagraphs.forEach((paragraph, idx) => {
+          const isLastShort = idx === item.shortDescriptionParagraphs.length - 1;
+          const keepNext =
+            !isLastShort ||
+            Boolean(item.roleLine) ||
+            Boolean(item.technologiesLine) ||
+            hasBody;
           entryItems.push(
             ...buildParagraphItems(
               paragraph,
@@ -975,7 +1199,8 @@ function buildSectionBlocks(
               styles.bodySize,
               styles.colors.primary,
               styles,
-              fonts
+              fonts,
+              keepNext
             )
           );
         });
@@ -990,7 +1215,8 @@ function buildSectionBlocks(
               ],
               styles.bodySize,
               styles,
-              fonts
+              fonts,
+              Boolean(item.technologiesLine) || hasBody
             )
           );
         }
@@ -1034,7 +1260,7 @@ function buildSectionBlocks(
           });
         } else if (item.bulletItems.length > 0) {
           entryItems.push(
-            ...buildNestedBulletListItems(item.bulletItems, styles, fonts)
+            ...buildNestedBulletListItems(item.bulletItems, styles, fonts, 1)
           );
         }
 
@@ -1118,87 +1344,28 @@ function buildSectionBlocks(
         if (entryItems.length > 0) entryItemGroups.push(entryItems);
       });
     } else if (section.id === 'references') {
-      section.items.forEach((item) => {
-        const hasMore =
-          Boolean(item.title) ||
-          Boolean(item.organization) ||
-          Boolean(item.email) ||
-          Boolean(item.phone);
-        const entryItems: LayoutItem[] = [
-          ...buildOneLineHeadingWithOptionalLink(
-            pdfDoc,
-            item.name,
-            undefined,
-            hasMore,
-            styles,
-            fonts
-          )
-        ];
-        if (item.title) {
-          entryItems.push(
-            ...buildParagraphItems(
-              item.title,
-              fonts.regular,
-              styles.bodySize,
-              styles.colors.primary,
-              styles,
-              fonts
-            )
-          );
+      const rowCount = Math.ceil(section.items.length / 2);
+      const allRefRows: LayoutItem[] = [];
+      for (let i = 0; i < section.items.length; i += 2) {
+        const isLastRow = i + 2 >= section.items.length;
+        const rowItem = buildTwoColumnReferenceRowItem(
+          pdfDoc,
+          section.items[i],
+          section.items[i + 1],
+          styles,
+          fonts,
+          isLastRow ? 0 : Math.max(4, styles.entrySpacing)
+        );
+        allRefRows.push(rowItem);
+      }
+      if (rowCount === 1 || rowCount === 2) {
+        // Group 1-4 references together when possible, keeping Row 1 with heading cleanly
+        entryItemGroups.push(allRefRows);
+      } else {
+        for (const row of allRefRows) {
+          entryItemGroups.push([row]);
         }
-        if (item.organization) {
-          entryItems.push(
-            ...buildParagraphItems(
-              item.organization,
-              fonts.regular,
-              styles.bodySize,
-              styles.colors.primary,
-              styles,
-              fonts
-            )
-          );
-        }
-        if (item.email) {
-          entryItems.push(
-            ...buildRichParagraphItems(
-              pdfDoc,
-              [
-                { text: 'Email: ', font: fonts.bold, color: styles.colors.primary },
-                {
-                  text: item.email.label,
-                  font: fonts.regular,
-                  color: styles.colors.primary,
-                  href: item.email.href,
-                  underline: true
-                }
-              ],
-              styles.bodySize,
-              styles,
-              fonts
-            )
-          );
-        }
-        if (item.phone) {
-          entryItems.push(
-            ...buildRichParagraphItems(
-              pdfDoc,
-              [
-                { text: 'Phone: ', font: fonts.bold, color: styles.colors.primary },
-                {
-                  text: item.phone.label,
-                  font: fonts.regular,
-                  color: styles.colors.primary,
-                  href: item.phone.href
-                }
-              ],
-              styles.bodySize,
-              styles,
-              fonts
-            )
-          );
-        }
-        if (entryItems.length > 0) entryItemGroups.push(entryItems);
-      });
+      }
     }
 
     if (entryItemGroups.length === 0) continue;
@@ -1207,17 +1374,22 @@ function buildSectionBlocks(
       section.id === 'skills' ||
       section.id === 'certifications' ||
       section.id === 'leadership'
-        ? Math.min(3.5, styles.entrySpacing)
+        ? Math.min(2.5, styles.entrySpacing)
         : styles.entrySpacing;
 
     entryItemGroups.forEach((group, idx) => {
       const combinedItems = idx === 0 ? [...headingItems, ...group] : group;
       const totalHeight = combinedItems.reduce((sum, item) => sum + item.height, 0);
       const isLastInSection = idx === entryItemGroups.length - 1;
+      const isSplittable =
+        section.id === 'projects' ||
+        section.id === 'experience' ||
+        section.id === 'references';
       blocks.push({
         items: combinedItems,
         totalHeight,
-        marginBottom: isLastInSection ? styles.sectionSpacing : intraEntryGap
+        marginBottom: isLastInSection ? styles.sectionSpacing : intraEntryGap,
+        splittable: isSplittable
       });
     });
   }
@@ -1281,7 +1453,17 @@ export async function generateCvPdf(
       continue;
     }
 
-    if (pageHasContent && block.totalHeight <= fullPageCapacity) {
+    // Compute the indivisible leading cluster height (e.g. heading + project info + initial bullet)
+    let leadClusterHeight = 0;
+    for (let k = 0; k < block.items.length; k += 1) {
+      leadClusterHeight += block.items[k].height;
+      if (!block.items[k].keepWithNext) break;
+    }
+
+    const canSplitOnCurrentPage =
+      Boolean(block.splittable) && leadClusterHeight <= available + 0.5;
+
+    if (pageHasContent && block.totalHeight <= fullPageCapacity && !canSplitOnCurrentPage) {
       currentPage = createPage();
       cursorY = topBound;
       for (const item of block.items) {
@@ -1292,20 +1474,9 @@ export async function generateCvPdf(
       continue;
     }
 
-    if (pageHasContent) {
-      let minLeadHeight = 0;
-      let countAfterKeep = 0;
-      for (const item of block.items) {
-        minLeadHeight += item.height;
-        if (!item.keepWithNext) {
-          countAfterKeep += 1;
-          if (countAfterKeep >= 2) break;
-        }
-      }
-      if (minLeadHeight > available + 0.5) {
-        currentPage = createPage();
-        cursorY = topBound;
-      }
+    if (pageHasContent && leadClusterHeight > available + 0.5) {
+      currentPage = createPage();
+      cursorY = topBound;
     }
 
     for (let i = 0; i < block.items.length; i += 1) {

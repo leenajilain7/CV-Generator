@@ -12,6 +12,7 @@ import {
 import {
   buildDocumentData,
   type NormalizedBullet,
+  type NormalizedReferenceItem,
   type NormalizedSection
 } from '@/lib/export/shared/documentData';
 import { paginateBlocks } from '@/lib/pagination';
@@ -46,10 +47,13 @@ export function buildPreviewDocumentStyle(settings: CvCustomization): React.CSSP
   } as React.CSSProperties;
 }
 
-function renderNestedBulletList(bulletItems: NormalizedBullet[]) {
-  if (bulletItems.length === 0) return null;
+type BulletGroup = {
+  text: string;
+  subBullets: string[];
+};
 
-  const grouped: { text: string; subBullets: string[] }[] = [];
+function groupNestedBullets(bulletItems: NormalizedBullet[]): BulletGroup[] {
+  const grouped: BulletGroup[] = [];
   for (const item of bulletItems) {
     if (item.level === 1 && grouped.length > 0) {
       grouped[grouped.length - 1].subBullets.push(item.text);
@@ -57,10 +61,24 @@ function renderNestedBulletList(bulletItems: NormalizedBullet[]) {
       grouped.push({ text: item.text, subBullets: [] });
     }
   }
+  return grouped;
+}
 
+function BulletGroupList({
+  groups,
+  isContinuation = false
+}: {
+  groups: BulletGroup[];
+  isContinuation?: boolean;
+}) {
+  if (groups.length === 0) return null;
   return (
-    <ul className="resume-bullet-list">
-      {grouped.map((group, idx) => (
+    <ul
+      className={`resume-bullet-list ${
+        isContinuation ? 'resume-bullet-list-continuation' : ''
+      }`}
+    >
+      {groups.map((group, idx) => (
         <li key={idx}>
           {group.text}
           {group.subBullets.length > 0 && (
@@ -76,153 +94,9 @@ function renderNestedBulletList(bulletItems: NormalizedBullet[]) {
   );
 }
 
-function renderSectionItems(section: NormalizedSection): React.ReactNode[] {
-  if (section.id === 'summary') {
-    return section.paragraphs.map((paragraph, index) => (
-      <p key={`summary-${index}`}>{paragraph}</p>
-    ));
-  }
-
-  if (section.id === 'skills') {
-    return section.items.map((item) => (
-      <div className="resume-skill" key={item.id}>
-        <strong>{item.category}: </strong>
-        {item.skills}
-      </div>
-    ));
-  }
-
-  if (section.id === 'education') {
-    return section.items.map((item) => (
-      <div className="resume-entry" key={item.id}>
-        <div className="resume-one-line-heading">
-          <strong>{item.heading}</strong>
-        </div>
-        {item.meta && <div className="resume-meta">{item.meta}</div>}
-        {item.descriptionLines.map((line, idx) => (
-          <p key={idx}>{line}</p>
-        ))}
-      </div>
-    ));
-  }
-
-  if (section.id === 'experience') {
-    return section.items.map((item) => (
-      <div className="resume-entry" key={item.id}>
-        <div className="resume-one-line-heading">
-          <strong>{item.heading}</strong>
-        </div>
-        {item.meta && <div className="resume-meta">{item.meta}</div>}
-        {item.descriptionFormat === 'paragraph'
-          ? item.paragraphs.map((paragraph, idx) => <p key={idx}>{paragraph}</p>)
-          : renderNestedBulletList(item.bulletItems)}
-      </div>
-    ));
-  }
-
-  if (section.id === 'projects') {
-    return section.items.map((item) => (
-      <div className="resume-entry resume-project-entry" key={item.id}>
-        <div className="resume-one-line-heading">
-          {item.headingText && <strong>{item.headingText}</strong>}
-          {item.headingText && item.link && <strong> | </strong>}
-          {item.link && (
-            <a
-              className="resume-inline-link"
-              href={item.link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {item.link.label}
-            </a>
-          )}
-        </div>
-        {item.shortDescriptionParagraphs.map((para, idx) => (
-          <p className="resume-project-summary" key={`short-${idx}`}>
-            {para}
-          </p>
-        ))}
-        {item.roleLine && (
-          <div className="resume-project-labeled-line">
-            <strong>Role: </strong>
-            <span>{item.roleLine}</span>
-          </div>
-        )}
-        {item.technologiesLine && (
-          <div className="resume-project-labeled-line">
-            <strong>Technologies: </strong>
-            <span>{item.technologiesLine}</span>
-          </div>
-        )}
-        {item.descriptionFormat === 'paragraph'
-          ? item.paragraphs.map((paragraph, idx) => <p key={idx}>{paragraph}</p>)
-          : renderNestedBulletList(item.bulletItems)}
-      </div>
-    ));
-  }
-
-  if (section.id === 'certifications') {
-    return section.items.map((item) => (
-      <div className="resume-entry resume-compact-row" key={item.id}>
-        <div className="resume-one-line-heading">
-          <strong>{item.headingText}</strong>
-          {item.headingText && item.link && <strong> | </strong>}
-          {item.link && (
-            <a
-              className="resume-inline-link"
-              href={item.link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {item.link.label}
-            </a>
-          )}
-        </div>
-      </div>
-    ));
-  }
-
-  if (section.id === 'leadership') {
-    return section.items.map((item) => (
-      <div className="resume-entry resume-compact-row" key={item.id}>
-        <div className="resume-one-line-heading">
-          <strong>{item.headingText}</strong>
-        </div>
-        {item.meta && <div className="resume-meta">{item.meta}</div>}
-        {item.descriptionLines.map((line, idx) => (
-          <p key={idx}>{line}</p>
-        ))}
-      </div>
-    ));
-  }
-
-  if (section.id === 'publications') {
-    return section.items.map((item) => (
-      <div className="resume-entry" key={item.id}>
-        <div className="resume-one-line-heading">
-          {item.headingText && <strong>{item.headingText}</strong>}
-          {item.headingText && item.link && <strong> | </strong>}
-          {item.link && (
-            <a
-              className="resume-inline-link"
-              href={item.link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {item.link.label}
-            </a>
-          )}
-        </div>
-        {item.descriptionLines.map((line, idx) => (
-          <p key={idx}>{line}</p>
-        ))}
-      </div>
-    ));
-  }
-
-  // References
-  return section.items.map((item) => (
-    <div className="resume-entry resume-reference-entry" key={item.id}>
+function ReferenceColumn({ item }: { item: NormalizedReferenceItem }) {
+  return (
+    <div className="resume-reference-col">
       <div className="resume-one-line-heading">
         <strong>{item.name}</strong>
       </div>
@@ -245,7 +119,301 @@ function renderSectionItems(section: NormalizedSection): React.ReactNode[] {
         </div>
       )}
     </div>
-  ));
+  );
+}
+
+type SectionPiece = {
+  key: string;
+  content: React.ReactNode;
+  tightGap?: boolean;
+};
+
+function buildGranularSectionPieces(section: NormalizedSection): SectionPiece[] {
+  if (section.id === 'summary') {
+    return section.paragraphs.map((paragraph, index) => ({
+      key: `summary-${index}`,
+      content: <p className="resume-summary-paragraph">{paragraph}</p>
+    }));
+  }
+
+  if (section.id === 'skills') {
+    return section.items.map((item) => ({
+      key: `skill-${item.id}`,
+      tightGap: true,
+      content: (
+        <div className="resume-skill">
+          <strong>{item.category}: </strong>
+          {item.skills}
+        </div>
+      )
+    }));
+  }
+
+  if (section.id === 'education') {
+    return section.items.map((item) => ({
+      key: `edu-${item.id}`,
+      content: (
+        <div className="resume-entry">
+          <div className="resume-one-line-heading">
+            <strong>{item.heading}</strong>
+          </div>
+          {item.meta && <div className="resume-meta">{item.meta}</div>}
+          {item.descriptionLines.map((line, idx) => (
+            <p key={idx}>{line}</p>
+          ))}
+        </div>
+      )
+    }));
+  }
+
+  if (section.id === 'experience') {
+    const pieces: SectionPiece[] = [];
+    for (const item of section.items) {
+      if (item.descriptionFormat === 'paragraph') {
+        pieces.push({
+          key: `exp-${item.id}`,
+          content: (
+            <div className="resume-entry">
+              <div className="resume-one-line-heading">
+                <strong>{item.heading}</strong>
+              </div>
+              {item.meta && <div className="resume-meta">{item.meta}</div>}
+              {item.paragraphs.map((paragraph, idx) => (
+                <p key={idx}>{paragraph}</p>
+              ))}
+            </div>
+          )
+        });
+        continue;
+      }
+
+      const grouped = groupNestedBullets(item.bulletItems);
+      // Avoid splitting compact experience entries unnecessarily (<= 3 bullet groups stay together)
+      if (grouped.length <= 3) {
+        pieces.push({
+          key: `exp-${item.id}`,
+          content: (
+            <div className="resume-entry">
+              <div className="resume-one-line-heading">
+                <strong>{item.heading}</strong>
+              </div>
+              {item.meta && <div className="resume-meta">{item.meta}</div>}
+              <BulletGroupList groups={grouped} />
+            </div>
+          )
+        });
+      } else {
+        const leadGroups = grouped.slice(0, 2);
+        const restGroups = grouped.slice(2);
+        pieces.push({
+          key: `exp-${item.id}-lead`,
+          tightGap: true,
+          content: (
+            <div className="resume-entry resume-entry-split-lead">
+              <div className="resume-one-line-heading">
+                <strong>{item.heading}</strong>
+              </div>
+              {item.meta && <div className="resume-meta">{item.meta}</div>}
+              <BulletGroupList groups={leadGroups} />
+            </div>
+          )
+        });
+        restGroups.forEach((group, idx) => {
+          pieces.push({
+            key: `exp-${item.id}-b-${idx}`,
+            tightGap: idx < restGroups.length - 1,
+            content: (
+              <div className="resume-entry resume-entry-split-bullet">
+                <BulletGroupList groups={[group]} isContinuation />
+              </div>
+            )
+          });
+        });
+      }
+    }
+    return pieces;
+  }
+
+  if (section.id === 'projects') {
+    const pieces: SectionPiece[] = [];
+    for (const item of section.items) {
+      const renderLeadHeader = () => (
+        <>
+          <div className="resume-one-line-heading">
+            {item.headingText && <strong>{item.headingText}</strong>}
+            {item.headingText && item.link && <strong> | </strong>}
+            {item.link && (
+              <a
+                className="resume-inline-link"
+                href={item.link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {item.link.label}
+              </a>
+            )}
+          </div>
+          {item.shortDescriptionParagraphs.map((para, idx) => (
+            <p className="resume-project-summary" key={`short-${idx}`}>
+              {para}
+            </p>
+          ))}
+          {item.roleLine && (
+            <div className="resume-project-labeled-line">
+              <strong>Role: </strong>
+              <span>{item.roleLine}</span>
+            </div>
+          )}
+          {item.technologiesLine && (
+            <div className="resume-project-labeled-line">
+              <strong>Technologies: </strong>
+              <span>{item.technologiesLine}</span>
+            </div>
+          )}
+        </>
+      );
+
+      if (item.descriptionFormat === 'paragraph') {
+        pieces.push({
+          key: `proj-${item.id}`,
+          content: (
+            <div className="resume-entry resume-project-entry">
+              {renderLeadHeader()}
+              {item.paragraphs.map((paragraph, idx) => (
+                <p key={idx}>{paragraph}</p>
+              ))}
+            </div>
+          )
+        });
+        continue;
+      }
+
+      const grouped = groupNestedBullets(item.bulletItems);
+      // Never split project heading from description, role, technologies, and initial bullet
+      if (grouped.length <= 2) {
+        pieces.push({
+          key: `proj-${item.id}`,
+          content: (
+            <div className="resume-entry resume-project-entry">
+              {renderLeadHeader()}
+              <BulletGroupList groups={grouped} />
+            </div>
+          )
+        });
+      } else {
+        const leadGroups = grouped.slice(0, 1);
+        const restGroups = grouped.slice(1);
+        pieces.push({
+          key: `proj-${item.id}-lead`,
+          tightGap: true,
+          content: (
+            <div className="resume-entry resume-project-entry resume-entry-split-lead">
+              {renderLeadHeader()}
+              <BulletGroupList groups={leadGroups} />
+            </div>
+          )
+        });
+        restGroups.forEach((group, idx) => {
+          pieces.push({
+            key: `proj-${item.id}-b-${idx}`,
+            tightGap: idx < restGroups.length - 1,
+            content: (
+              <div className="resume-entry resume-entry-split-bullet">
+                <BulletGroupList groups={[group]} isContinuation />
+              </div>
+            )
+          });
+        });
+      }
+    }
+    return pieces;
+  }
+
+  if (section.id === 'certifications') {
+    return section.items.map((item) => ({
+      key: `cert-${item.id}`,
+      tightGap: true,
+      content: (
+        <div className="resume-entry resume-compact-row">
+          <div className="resume-one-line-heading">
+            <strong>{item.headingText}</strong>
+            {item.headingText && item.link && <strong> | </strong>}
+            {item.link && (
+              <a
+                className="resume-inline-link"
+                href={item.link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {item.link.label}
+              </a>
+            )}
+          </div>
+        </div>
+      )
+    }));
+  }
+
+  if (section.id === 'leadership') {
+    return section.items.map((item) => ({
+      key: `lead-${item.id}`,
+      tightGap: true,
+      content: (
+        <div className="resume-entry resume-compact-row">
+          <div className="resume-one-line-heading">
+            <strong>{item.headingText}</strong>
+          </div>
+          {item.descriptionLines.map((line, idx) => (
+            <p key={idx}>{line}</p>
+          ))}
+        </div>
+      )
+    }));
+  }
+
+  if (section.id === 'publications') {
+    return section.items.map((item) => ({
+      key: `pub-${item.id}`,
+      content: (
+        <div className="resume-entry">
+          <div className="resume-one-line-heading">
+            {item.headingText && <strong>{item.headingText}</strong>}
+            {item.headingText && item.link && <strong> | </strong>}
+            {item.link && (
+              <a
+                className="resume-inline-link"
+                href={item.link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {item.link.label}
+              </a>
+            )}
+          </div>
+          {item.descriptionLines.map((line, idx) => (
+            <p key={idx}>{line}</p>
+          ))}
+        </div>
+      )
+    }));
+  }
+
+  // References: Two-column grid rows (2 references per row)
+  const pieces: SectionPiece[] = [];
+  for (let i = 0; i < section.items.length; i += 2) {
+    const left = section.items[i];
+    const right = section.items[i + 1];
+    pieces.push({
+      key: `ref-row-${i}`,
+      content: (
+        <div className="resume-references-grid">
+          <ReferenceColumn item={left} />
+          {right && <ReferenceColumn item={right} />}
+        </div>
+      )
+    });
+  }
+  return pieces;
 }
 
 export const ResumePreview = memo(function ResumePreview({
@@ -271,26 +439,38 @@ export const ResumePreview = memo(function ResumePreview({
 
   const blocks = useMemo(() => {
     return docData.sections.flatMap((section) => {
-      const items = renderSectionItems(section);
-      if (items.length === 0) return [];
+      const pieces = buildGranularSectionPieces(section);
+      if (pieces.length === 0) return [];
+      const lastIdx = pieces.length - 1;
       return [
         <section
-          className="resume-block resume-section"
+          className={`resume-block resume-section ${
+            pieces.length === 1 ? 'is-section-end' : ''
+          }`}
           data-preview-block
           key={`${section.id}-head`}
         >
           <h2>{section.title}</h2>
-          {items[0]}
+          {pieces[0].content}
         </section>,
-        ...items.slice(1).map((item, index) => (
-          <div
-            className="resume-block resume-section-continuation"
-            data-preview-block
-            key={`${section.id}-${index + 1}`}
-          >
-            {item}
-          </div>
-        ))
+        ...pieces.slice(1).map((piece, index) => {
+          const isSectionEnd = index + 1 === lastIdx;
+          return (
+            <div
+              className={`resume-block ${
+                isSectionEnd
+                  ? 'resume-section-end'
+                  : piece.tightGap
+                    ? 'resume-section-tight'
+                    : 'resume-section-continuation'
+              }`}
+              data-preview-block
+              key={piece.key}
+            >
+              {piece.content}
+            </div>
+          );
+        })
       ];
     });
   }, [docData.sections]);
@@ -317,8 +497,6 @@ export const ResumePreview = memo(function ResumePreview({
   const measurePagination = useCallback(() => {
     const measure = measureRef.current;
     if (!measure) return;
-    // Skip measurement while the preview container is hidden (e.g. mobile Editor tab)
-    // or before stylesheet layout has given the 210mm measure container a non-zero width
     if (measure.offsetWidth < 100) return;
 
     const blockNodes = Array.from(
@@ -334,7 +512,7 @@ export const ResumePreview = memo(function ResumePreview({
     const headerHeight =
       measure.querySelector<HTMLElement>('.resume-header')?.offsetHeight ?? 0;
     const marginPx = (docData.customization.pageMargin * 96) / 25.4;
-    const footerPx = includePageNumbers ? 20 : 0;
+    const footerPx = includePageNumbers ? 16 : 0;
     const firstLimit = PAGE_HEIGHT - marginPx * 2 - headerHeight - footerPx;
     const otherLimit = PAGE_HEIGHT - marginPx * 2 - footerPx;
     const heights = blockNodes.map((node) => {

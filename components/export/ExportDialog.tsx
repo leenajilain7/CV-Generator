@@ -210,6 +210,14 @@ export function ExportDialog({
           </div>
         )}
 
+        {estimatedPages > 2 && (
+          <div className="export-empty-note" role="status">
+            This CV currently spans <strong>{estimatedPages} A4 pages</strong>. For the recommended
+            2-page layout, try tightening descriptions or reducing spacing/margins in Customize — all
+            your content is still preserved in this export.
+          </div>
+        )}
+
         <div className="export-section">
           <span className="export-section-label">Confirm template</span>
           <div className="export-template-pills" role="radiogroup" aria-label="Confirm export template">

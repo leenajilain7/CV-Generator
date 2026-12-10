@@ -10,6 +10,7 @@ import { TemplateSelector } from '@/components/templates/TemplateSelector';
 import type { CVData, CvTemplateId } from '@/types/cv';
 import {
   AlertCircle,
+  AlertTriangle,
   Check,
   ChevronRight,
   Download,
@@ -269,11 +270,22 @@ export default function Home() {
             onPageCountChange={setPreviewPageCount}
           />
 
+          {previewPageCount > 2 && (
+            <div className="page-limit-advisory" role="status" aria-live="polite">
+              <AlertTriangle size={14} />
+              <span>
+                This CV spans <strong>{previewPageCount} A4 pages</strong>. ClearCV recommends
+                fitting within <strong>2 pages</strong> — tighten descriptions, adjust spacing in
+                Customize, or hide optional sections (no data is removed).
+              </span>
+            </div>
+          )}
+
           <div className="preview-bottom">
             <span>
               <span className="page-dot" /> A4 · {cv.personal.name || 'Untitled resume'}
             </span>
-            <span>
+            <span className={previewPageCount > 2 ? 'page-count-warn' : ''}>
               {templateLabel[customization.template]} · {previewPageCount}{' '}
               {previewPageCount === 1 ? 'page' : 'pages'}
             </span>

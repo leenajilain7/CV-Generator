@@ -278,8 +278,8 @@ test('custom values are kept inside strict 2-size typography and 2-colour ranges
   assert.equal(settings.nameSize, 28);
   assert.equal(settings.headingSize, 11);
   assert.equal(settings.bodySize, 10);
-  assert.equal(settings.pageMargin, 12);
-  assert.equal(settings.lineSpacing, 1.7);
+  assert.equal(settings.pageMargin, 10);
+  assert.equal(settings.lineSpacing, 1.65);
   assert.equal(settings.primaryColor, '#242333');
   assert.equal(settings.accentColor, '#7657D8');
 });

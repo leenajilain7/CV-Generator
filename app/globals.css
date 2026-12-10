@@ -366,3 +366,46 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .add-bullet-btn.secondary{background:#fff;color:#4f3bad}
 .add-bullet-btn.secondary:hover{background:#f4f0fe}
 @media(max-width:650px){.bullet-item-row.is-nested{margin-left:14px}.section-drag-handle{width:26px;margin-left:3px}}
+
+
+/* Two-column References layout & compact 2-page pagination refinements. */
+.resume-header{margin-bottom:8px!important}
+.template-compact .resume-header{margin-bottom:6px!important}
+.resume-section{margin-bottom:calc(var(--cv-entry-spacing,5px) * 0.85)!important}
+.resume-section.is-section-end,.resume-section-end{margin-bottom:var(--cv-section-spacing,7px)!important}
+.resume-section-continuation{margin-bottom:calc(var(--cv-entry-spacing,5px) * 0.85)!important}
+.resume-section-tight{margin-bottom:2px!important}
+.resume-measure .resume-section{margin-bottom:calc(var(--cv-entry-spacing,5px) * 0.85)!important}
+.resume-measure .resume-section.is-section-end,.resume-measure .resume-section-end{margin-bottom:var(--cv-section-spacing,7px)!important}
+.resume-measure .resume-section-continuation{margin-bottom:calc(var(--cv-entry-spacing,5px) * 0.85)!important}
+.resume-measure .resume-section-tight{margin-bottom:2px!important}
+.resume-section h2{padding-bottom:2px;margin-bottom:var(--cv-heading-spacing,4px)}
+.resume-entry{margin-bottom:0!important}
+.resume-entry-split-lead .resume-bullet-list{margin-bottom:0}
+.resume-entry-split-bullet .resume-bullet-list{margin-top:0}
+.resume-entry ul.resume-bullet-list{margin:2px 0 0}
+.resume-entry li{margin-bottom:1px}
+.resume-skill{margin-bottom:0}
+.resume-compact-row{margin-bottom:0}
+.resume-page-number{padding-top:4px;font-size:var(--cv-body-size,9.5pt);color:var(--cv-primary,#242333)}
+
+.resume-references-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px;align-items:start}
+.resume-reference-col{min-width:0;overflow-wrap:anywhere}
+.resume-reference-col div{font-size:var(--cv-body-size,9.5pt);color:var(--cv-primary,#242333);line-height:var(--cv-line-spacing,1.28)}
+
+.page-limit-advisory{display:flex;align-items:center;gap:8px;padding:7px 20px;background:#fffaf0;border-top:1px solid #f2e2be;color:#7b5f25;font-size:11px;line-height:1.4;flex-shrink:0}
+.page-limit-advisory svg{flex-shrink:0;color:#b87b14}
+.page-count-warn{color:#9a6110;font-weight:650}
+
+@media(max-width:650px){
+  .resume-references-grid{grid-template-columns:1fr;gap:10px}
+  .page-limit-advisory{padding:7px 13px;font-size:10px}
+}
+@media print{
+  .resume-references-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px 24px!important}
+  .page-limit-advisory{display:none!important}
+}
+
+
+/* Justified Personal Statement paragraph in live CV preview & print. */
+.resume-summary-paragraph{text-align:justify}
